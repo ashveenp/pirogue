@@ -33,7 +33,7 @@ The app is PIROGUE, every control does something visible, every screen is drawn,
 
 ### Which build is this?
 
-HOME shows a build stamp at the top right (for example `M1.5 B84A`): a revision I bump by hand, and the first four hex digits of the build's fingerprint, a hash of every source file (it changes whenever any code does). The CPU page (GLOBAL, page 3) shows it larger. If the stamp in the emulator is not the one named in the latest message, the browser is showing a cached copy: hard-refresh (Ctrl+Shift+R, or Cmd+Shift+R on a Mac) or open the page in a private window.
+HOME shows a build stamp at the top right, for example `M1.7 DEC11 15:53`: a revision I bump by hand, then the moment that build was compiled (UTC). The CPU page (GLOBAL, page 3) shows it larger. The compile time is used because fm1-base's own build fingerprint is not compiled into the browser build (it showed `0000` there). If the stamp in the emulator is not the one named in the latest message, the browser is showing a cached copy: hard-refresh (Ctrl+Shift+R, or Cmd+Shift+R on a Mac) or open the page in a private window. Note that every publish recompiles, so the time changes each time; the revision is what I name in messages, and the time is a check against it.
 
 ### What SAVE keeps for now
 

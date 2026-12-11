@@ -7,24 +7,26 @@
  * host/plat_host.c), after the platform: gfx.c and announce.c are in scope. */
 #include "fastmath.h"
 
-/* which build this is: a revision I bump by hand, and the first four hex digits of the build's own fingerprint (a hash of
- * every source file, so it changes whenever any code does). Shown on HOME and on the CPU page. */
-#define APP_REV "M1.6"
-#ifndef FM1B_BUILD
-#define FM1B_BUILD 0u
-#endif
+/* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
+ * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
+#define APP_REV "M1.7"
 static void build_text(char *t)
 {
-    static const char HEX[] = "0123456789ABCDEF";
-    uint32_t b = (uint32_t)FM1B_BUILD >> 16, i;
+    static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
     const char *r = APP_REV;
-    for (i = 0; r[i]; i++)
-        t[i] = r[i];
+    uint32_t i = 0, k;
+    while (*r)
+        t[i++] = *r++;
     t[i++] = ' ';
-    t[i++] = HEX[b >> 12 & 15u];
-    t[i++] = HEX[b >> 8 & 15u];
-    t[i++] = HEX[b >> 4 & 15u];
-    t[i++] = HEX[b & 15u];
+    t[i++] = D[0];                                      /* the month, DEC: the compiler writes Dec */
+    t[i++] = (char)(D[1] - 32);
+    t[i++] = (char)(D[2] - 32);
+    if (D[4] != ' ')
+        t[i++] = D[4];
+    t[i++] = D[5];
+    t[i++] = ' ';
+    for (k = 0; k < 5u; k++)
+        t[i++] = T[k];
     t[i] = 0;
 }
 
@@ -1118,7 +1120,7 @@ static void draw_home(uint32_t now)
     t[0] = 0;
     text_cat(t, "PATTERN ");
     text_cat(t, u);
-    text_c(120, 33, &FONT_XS, t, C_TEXT);
+    text_c(94, 33, &FONT_XS, t, C_TEXT);
     build_text(t);
     text_r(232, 33, &FONT_XS, t, C_MUTE);
     for (i = 0; i < NTRK; i++) {             /* the lanes */
