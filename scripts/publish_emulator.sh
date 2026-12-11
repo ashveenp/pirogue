@@ -12,6 +12,10 @@ SHA="$(git -C "$ROOT" rev-parse --short HEAD)"
 OUT="$(mktemp -d)"
 mkdir "$OUT/emu"
 cp -r "$ROOT/app/build/emu/." "$OUT/emu/"
+# The same build again at a web address that has never existed before (named by the commit), so no cache anywhere
+# can hold an older copy of it: GitHub's CDN may keep /emu/ for up to ten minutes after a publish.
+mkdir "$OUT/build-$SHA"
+cp -r "$ROOT/app/build/emu/." "$OUT/build-$SHA/"
 cp -r "$ROOT/base/web/fonts" "$OUT/fonts"      # the page loads ../fonts/fonts.css (Barlow, SIL OFL)
 printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=emu/"><a href="emu/">PIROGUE emulator</a>\n' > "$OUT/index.html"
 touch "$OUT/.nojekyll"
@@ -24,3 +28,4 @@ rm -rf "$OUT"
 
 REPO="$(printf %s "$REMOTE" | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')"
 echo "Published. After Pages is switched on: https://${REPO%%/*}.github.io/${REPO##*/}/emu/"
+echo "A fresh address that cannot be cached: https://${REPO%%/*}.github.io/${REPO##*/}/build-$SHA/"
