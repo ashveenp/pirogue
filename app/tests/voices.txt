@@ -5,8 +5,9 @@ tap GLO
 wait 30
 turn SELECT 1
 turn SELECT 1
+turn SELECT 1
 wait 30
-expect page 2
+expect page 3
 expect cores 2
 turn K1 1
 wait 30
@@ -17,7 +18,7 @@ tap PLAY
 wait 3700
 tap PLAY
 wait 3000
-expect hash 381468956
+expect hash 523034701
 wait 4000
 expect voices 0
 # Part 2: fill CHORDS with a note on every step (all the same long pad note) and BASS with eight, in an empty pattern

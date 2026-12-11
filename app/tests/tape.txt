@@ -1,0 +1,68 @@
+# The four tape controls (GLOBAL, TAPE page): WOW, FLUTTER, FILTER, SAT. There is no AGE any more and no hiss.
+wait 600
+expect wow 50
+expect flutter 50
+expect filter 50
+expect sat 50
+# HOME's K1 is TEMPO now (it was AGE)
+turn K1 3
+wait 30
+expect tempo 93
+turn K1 -3
+wait 30
+expect tempo 90
+# the TAPE page is the second page of GLOBAL; the four knobs are WOW, FLUTTER, FILTER, SAT, five to a click
+tap GLO
+wait 30
+turn SELECT 1
+wait 30
+expect screen 4
+expect page 1
+turn K1 2
+turn K2 -3
+turn K3 4
+turn K4 -1
+wait 30
+expect wow 60
+expect flutter 35
+expect filter 70
+expect sat 45
+# each one goes from 0 to 100 and stops there
+turn K1 -30
+turn K2 30
+wait 30
+expect wow 0
+expect flutter 100
+turn K1 30
+turn K2 -30
+turn K3 -30
+turn K4 30
+wait 30
+expect wow 100
+expect flutter 0
+expect filter 0
+expect sat 100
+# no hiss: with everything at 100 a silent instrument is exactly silent
+turn K2 30
+turn K3 30
+wait 30
+expect flutter 100
+expect filter 100
+peakreset
+wait 1500
+expect peak_db_max <-100
+# a held note at the top of every control is loud enough and does not clip
+tap HOME
+wait 30
+peakreset
+key 12 down
+wait 600
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 3000
+expect voices 0
+# and silent again after it, whatever the controls
+peakreset
+wait 1500
+expect peak_db_max <-100

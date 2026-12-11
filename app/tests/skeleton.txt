@@ -4,7 +4,11 @@ wait 600
 # --- boot: HOME, the MELODY track, the defaults
 expect screen 0
 expect track 6
-expect age 50
+expect wow 50
+expect flutter 50
+expect filter 50
+expect sat 50
+expect tdrift 10
 expect tempo 90
 expect swing 58
 expect echo 20
@@ -47,7 +51,7 @@ expect screen 5
 tap HOME
 wait 30
 expect screen 0
-# --- SELECT turns the pages (GLO has three: TIME, MORE, CPU)
+# --- SELECT turns the pages (GLO has four: TIME, TAPE, MORE, CPU)
 tap GLO
 turn SELECT 1
 wait 30
@@ -57,12 +61,16 @@ wait 30
 expect page 2
 turn SELECT 1
 wait 30
+expect page 3
+turn SELECT 1
+wait 30
 expect page 0
 turn SELECT -1
 wait 30
-expect page 2
+expect page 3
 turn SELECT 1
 wait 30
+expect page 0
 # --- the four knobs on a parameter page: TEMPO (40..160, one step each)
 turn K1 10
 wait 30
@@ -70,7 +78,7 @@ expect tempo 100
 turn K1 -10
 wait 30
 expect tempo 90
-# --- the four knobs on HOME: AGE, SWING, ECHO, REVERB
+# --- the four knobs on HOME: TEMPO, SWING, ECHO, REVERB
 tap HOME
 wait 30
 turn K1 1
@@ -78,13 +86,16 @@ turn K2 -3
 turn K3 2
 turn K4 -2
 wait 30
-expect age 55
+expect tempo 91
 expect swing 55
 expect echo 30
 expect reverb 25
 turn K2 -50
 wait 30
 expect swing 50
+turn K1 -1
+wait 30
+expect tempo 90
 # --- SELECT on HOME picks the track; MELODY, CHORDS, ... wraps round
 turn SELECT -1
 wait 30

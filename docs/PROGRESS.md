@@ -1,6 +1,6 @@
 # Pirogue: progress
 
-Last updated: 2026-12-11 (milestone 3).
+Last updated: 2026-12-11 (milestone 3, revision 3.1).
 
 ## Setup: done
 
@@ -119,6 +119,19 @@ Firmware image 124,596 B, RAM .data+.bss 48,956 B of 98,304, pool 73,816 B of 34
 - A voice that is stolen while it sounds starts its new note without a fade; the envelope carries on from where it was, so there is no click, but an FM note that was ringing out restarts its operators from the top.
 - The keys are mono (spec: LIVE LEAD is mono). MIDI in plays the same single voice for now.
 - BROADCAST has no sound yet; chord mode, scales and REC are milestone 4.
+
+## Revision 3.1: AGE is replaced by four tape controls
+
+Asked for by Ashveen after listening to M3.0. There is no AGE knob any more and no hiss.
+
+- **The TAPE page** (GLOBAL, second of four: TIME, TAPE, MORE, CPU) has **WOW**, **FLUTTER**, **FILTER** and **SAT**, each 0 to 100, default 50, five to a click. WOW is the slow pitch wobble of the whole mix, and the per-voice drift and each note's own mistuning follow it. FLUTTER is the faster, smaller wobble (about 7 Hz). FILTER closes the voices' filters and the drum bus: higher is darker, like a worn tape. SAT is the soft clip of the mix.
+- **Curves.** Each control keeps the curve it had inside the old AGE, so all four at 50 sounds like the old AGE 50 (measured on the starter beat: peak 3747 against 3757, level 1385 against 1376, brightness the same) without the hiss. Up to 60 nothing changes. Above 60 each control climbs half as fast, so 100 is where the old AGE 80 was: this is the answer to "above 80 is almost unusable".
+- **What 100 does, each on its own (a held DUST LEAD note):** WOW 100 widens the pitch swing from about 11 to 27 cents standard deviation (the 11 is the preset's own vibrato), FLUTTER 100 adds about plus or minus 6 cents at 7 Hz (subtle by design, a shimmer), FILTER 100 takes the centre of the sound from 2.9 kHz to 1.5 kHz, SAT 100 is 4 dB louder and crumblier.
+- **HOME:** K1 is TEMPO now (it was AGE). The big dial is gone; four small bars show the four controls.
+- **Moved:** TIMING DRIFT no longer depends on AGE; it is its own control, default 10 (the old default of 20 times AGE 50 gave the same feel). The FX SETTINGS page's first, unbuilt parameter is called DRUM CRUNCH now (it was TAPE).
+- **Not changed:** the DUST drums (the drum bus filter follows FILTER with the same formula, so it sounds as before at the default). DRUM AGE is still a SOON parameter.
+- **Tests:** `tape.txt` (new): the four knobs and their ends, no hiss (silence is exactly silent with everything at 100), a held note at the top of every control neither vanishes nor clips. Changes that follow from this decision: `skeleton.txt` (the boot defaults, GLO now has four pages, HOME K1 is tempo), `sequencer.txt` (it sets the four controls and timing drift to 0 so that nothing is random), `basic.txt` (the screen reader's HOME line says TEMPO 90 where it said AGE 50), `voices.txt` and `cores1.txt` (the CPU page is the fourth page, and the output hash changed because the hiss is gone; it is still the same on one core and two), `screens.txt` (a picture of the TAPE page).
+- **Left for milestone 5:** a real tape stage (this is still the simple version), DRUM AGE live, perhaps dropouts as a fifth control.
 
 ## Next: milestone 4 (Chords and the live lead)
 

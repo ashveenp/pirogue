@@ -1,8 +1,25 @@
 # Milestone 2: the clock, swing, timing, probability, track lengths, pattern change and the starter beat.
-# AGE is 0 here so nothing is random: the gaps below are exact (to one 32-sample chunk, 0.7 ms).
-turn K1 -10
+# The four tape controls and TIMING DRIFT are 0 here so nothing is random: the gaps below are exact (to one 32-sample chunk, 0.7 ms).
+tap GLO
 wait 30
-expect age 0
+turn SELECT 1
+wait 30
+expect page 1
+turn K1 -10
+turn K2 -10
+turn K3 -10
+turn K4 -10
+turn SELECT 1
+wait 30
+turn K1 -2
+wait 30
+tap HOME
+wait 30
+expect wow 0
+expect flutter 0
+expect filter 0
+expect sat 0
+expect tdrift 0
 expect swing 58
 expect tempo 90
 expect clock -1

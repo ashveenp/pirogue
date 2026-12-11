@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.0"
+#define APP_REV "M3.1"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -50,7 +50,7 @@ static uint8_t set_dirty;                /* changed since the last save: SAVE is
 #define NSTEP 16
 #define NPRESET 8                        /* 0..3 analog, 4..7 FM */
 #define NSND 20                          /* a melodic track's parameters: 16 for the sound (four pages), 4 for the sends */
-#define NG 18                            /* the global parameters */
+#define NG 21                            /* the global parameters */
 
 static const char *const TRK_NAME[NTRK] = {"KICK", "SNARE", "HATS", "PERC", "BASS", "CHORDS", "MELODY", "BROADCAST"};
 static const char *const TRK_SHORT[NTRK] = {"KICK", "SNRE", "HATS", "PERC", "BASS", "CHRD", "MELO", "BCST"};
@@ -104,10 +104,11 @@ static const page_t DRUM_PG[1] = {
 };
 static const page_t FX_PG[2] = {
     {"SENDS", 4, {{"CHORUS", 0, 127, 0, 0}, {"ECHO", 0, 127, 0, 0}, {"REVERB", 0, 127, 0, 0}, {"PAN", 0, 127, 0, 0}}},
-    {"SETTINGS", 4, {{"TAPE", 0, 127, 0, 0}, {"CHORUS RATE", 0, 127, 0, 0}, {"ECHO TIME", 0, 127, 0, 0}, {"REVERB SIZE", 0, 127, 0, 0}}},
+    {"SETTINGS", 4, {{"DRUM CRUNCH", 0, 127, 0, 0}, {"CHORUS RATE", 0, 127, 0, 0}, {"ECHO TIME", 0, 127, 0, 0}, {"REVERB SIZE", 0, 127, 0, 0}}},
 };
-static const page_t GLO_PG[3] = {
-    {"TIME", 4, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"AGE", 0, 100, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}}},
+static const page_t GLO_PG[4] = {
+    {"TIME", 3, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}}},
+    {"TAPE", 4, {{"WOW", 0, 100, 1, 0}, {"FLUTTER", 0, 100, 1, 0}, {"FILTER", 0, 100, 1, 0}, {"SAT", 0, 100, 1, 0}}},
     {"MORE", 3, {{"TIMING DRIFT", 0, 100, 1, 0}, {"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}}},
     {"CPU", 1, {{"CORES", 1, 2, 1, 0}}},
 };
@@ -117,9 +118,9 @@ static const page_t SCALE_PG[1] = {
 
 enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_SCALE, SC_ARP, NSC };
 static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "SCALE", "ARP"};
-static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 3, 1, 1, 1, 1};
-enum { G_TEMPO, G_SWING, G_AGE, G_DAGE, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 11, G_SCALE, G_FOLLOW, G_CHORD,
-       G_ECHO, G_REVERB, G_CORES };
+static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 4, 1, 1, 1, 1};
+enum { G_TEMPO, G_SWING, G_DAGE, G_WOW, G_FLUT, G_FILT, G_SAT, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 14, G_SCALE,
+       G_FOLLOW, G_CHORD, G_ECHO, G_REVERB, G_CORES };
 
 /* the four analog presets every melodic track can load, in the order of the pages: DETUNE CUTOFF WAVE LEVEL, ATTACK
  * DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, FILTER ENV RESONANCE SUB SPREAD, then the sends
@@ -261,7 +262,7 @@ static void steps_init(void)
 
 static void globals_init(void)
 {
-    static const uint8_t D[NG] = {90, 58, 50, 30, 20, 1, 0, 50, 50, 50, 50, 0, 1, 0, 0, 20, 35, 2};
+    static const uint8_t D[NG] = {90, 58, 30, 50, 50, 50, 50, 10, 1, 0, 50, 50, 50, 50, 0, 1, 0, 0, 20, 35, 2};   /* the four tape controls at 50 sound as the old AGE 50 did, less its hiss */
     uint32_t i;
     for (i = 0; i < NG; i++)
         g[i] = D[i];
@@ -271,8 +272,7 @@ static void globals_init(void)
 /* Eight melodic voices in one pool. Each track has a reserve of its own, so no track takes a voice from another: BASS 1,
  * CHORDS 4, MELODY 2, and the LIVE LEAD (the keys) 1. A voice is either analog (two saw waves, DETUNE apart, through two
  * one-pole low-pass filters) or FM (six operators), with an attack-decay-sustain-release envelope and a pitch drift (a
- * slow random walk, wider as AGE goes up). The keys, MIDI in and the sequencer start them; the audio interrupt plays them. */
-#define HISS_GAIN 0.15f
+ * slow random walk, wider as WOW goes up). The keys, MIDI in and the sequencer start them; the audio interrupt plays them. */
 /* ---------------------------------------------------------------- engine --- */
 /* Sound: the eight voices, four drum voices of their own, and a clock that counts samples. Everything below runs in the
  * audio interrupt; the main loop talks to it through the event ring (notes, previews, start and stop) and a few volatile
@@ -311,6 +311,13 @@ static float gain_now;                       /* gain_now glides to MASTER: no st
 static volatile uint8_t play_mt;             /* the melodic track whose sound the keys play (0..2) */
 static uint32_t rnd = 0x1234567u;
 
+/* a tape control 0..100 as the sound uses it, 0 .. 0.8: up to 60 it is the value itself, above 60 it climbs half as fast, so the
+ * top of each control is where the old AGE 80 was (above that it was nearly unusable) */
+static float tape_c(uint32_t v)
+{
+    float x = (float)v / 100.0f;
+    return x <= 0.6f ? x : 0.6f + (x - 0.6f) * 0.5f;
+}
 /* the main loop's requests wait in a small ring for the audio interrupt (so the two never touch a voice together) */
 enum { EV_KEY, EV_AUDITION, EV_START, EV_STOP };
 typedef struct {
@@ -380,8 +387,8 @@ static void voice_on(int32_t note, uint32_t vel, uint32_t mt, int32_t gate_sampl
     vo->age = ++vc_clock;
     vo->nx_pitch = snd[mt][10] ? last_pitch[mt] : (float)note;   /* PORTAMENTO: slide from the last note */
     vo->nx_pan = fm_sinf((float)note * 2.4f);   /* each note has its own place between left and right */
-    rnd = rnd * 1664525u + 1013904223u;      /* AGE: no two notes are quite in tune, up to 20 cents at 100 */
-    vo->nx_off = (((float)(rnd >> 8) / 8388608.0f) - 1.0f) * (float)g[G_AGE] * 0.2f;
+    rnd = rnd * 1664525u + 1013904223u;      /* WOW: no two notes are quite in tune, up to 20 cents either way at 100 */
+    vo->nx_off = (((float)(rnd >> 8) / 8388608.0f) - 1.0f) * tape_c(g[G_WOW]) * 100.0f * 0.2f;
     last_pitch[mt] = (float)note;
 }
 static void voice_off(int32_t note)                  /* audio interrupt: a key let go */
@@ -430,7 +437,7 @@ typedef struct {
     float ratio[6], amp[6], dk[6], fbamt;   /* FM: each operator's frequency, loudness (a carrier's, or how far a bender bends), decay a chunk, feedback */
     uint8_t fm, fbop, car[6], nsrc[6], src[6][5];
 } sp_t;
-static void fm_make(sp_t *o, const uint8_t *sp, float age, uint32_t mt)   /* an FM track's operators, from its preset and its macros */
+static void fm_make(sp_t *o, const uint8_t *sp, float filt, uint32_t mt)   /* an FM track's operators, from its preset and its macros */
 {
     static const float KM[6] = {0.0f, 0.414f, 0.236f, 0.587f, 0.318f, 0.732f};   /* how far METAL pushes each operator off the harmonics */
     const fmo_t *f = &fmo[mt];
@@ -473,9 +480,9 @@ static void fm_make(sp_t *o, const uint8_t *sp, float age, uint32_t mt)   /* an 
     o->kres = 0.0f;
     o->fenv = 0.0f;
     o->gcomp = 1.0f;
-    o->cut = (float)sp[13] / 127.0f * 8.0f - age * 1.5f;                 /* DARK: octaves above 60 Hz; AGE darkens more */
+    o->cut = (float)sp[13] / 127.0f * 8.0f - filt * 1.5f;                /* DARK: octaves above 60 Hz; FILTER darkens more */
 }
-static void sp_make(sp_t *o, const uint8_t *sp, float age, uint32_t mt)
+static void sp_make(sp_t *o, const uint8_t *sp, float wow, float filt, uint32_t mt)
 {
     o->ka = time_coef(sp[4]);
     o->kd = time_coef(sp[5]);
@@ -485,13 +492,13 @@ static void sp_make(sp_t *o, const uint8_t *sp, float age, uint32_t mt)
     o->w = (float)sp[2] / 127.0f;
     o->drate = 0.0005f + (float)sp[8] / 127.0f * 0.02f;
     o->dnorm = 0.6f / (0.577f * fm_sqrtf(o->drate / (2.0f - o->drate)));    /* the walk's own size cancelled: depth is the depth */
-    o->ddepth = (float)sp[9] / 127.0f * 60.0f * (age * 2.0f);               /* cents: doubled at AGE 100, none at 0 */
+    o->ddepth = (float)sp[9] / 127.0f * 60.0f * (wow * 2.0f);                 /* cents: none at WOW 0, twice the depth at 100 */
     o->vib_c = (float)sp[11] / 127.0f * 40.0f;
     o->kres = (float)sp[13] / 127.0f * 2.2f;
     o->fenv = (float)sp[12] / 127.0f * 6.0f;
     o->sublvl = (float)sp[14] / 127.0f * 0.8f;
     o->spread = (float)sp[15] / 127.0f;
-    o->cut = (float)sp[1] / 127.0f * 8.0f - age * 1.5f;                      /* octaves above 60 Hz; AGE darkens */
+    o->cut = (float)sp[1] / 127.0f * 8.0f - filt * 1.5f;                     /* octaves above 60 Hz; FILTER darkens */
     o->kp = sp[10] ? 1.0f - fm_exp2f(-1.442695f * (float)CHUNK / 44100.0f /
                                      (0.002f * fm_exp2f((float)sp[10] / 127.0f * 9.0f))) : 1.0f;
     {
@@ -502,7 +509,7 @@ static void sp_make(sp_t *o, const uint8_t *sp, float age, uint32_t mt)
     o->gcomp = 1.0f + o->kres * 0.6f;
     o->fm = 0;
     if (eng[mt])
-        fm_make(o, sp, age, mt);
+        fm_make(o, sp, filt, mt);
 }
 
 /* ------------------------------------------------------------------ drums --- */
@@ -768,7 +775,7 @@ static float drum_sample(uint32_t t, dv_t *d)
 /* ------------------------------------------------------------------ clock --- */
 /* The clock counts samples. At each step boundary it looks one step ahead and schedules what the next step will play
  * (so a step can be nudged up to half a step early); a scheduled hit waits in pend[] and fires at the chunk it falls in
- * (within 0.7 ms). Swing delays every second step; TIMING DRIFT, scaled by AGE, adds a little random lateness. */
+ * (within 0.7 ms). Swing delays every second step; TIMING DRIFT adds a little random lateness. */
 static volatile uint8_t want_pat;            /* the pattern the player asked for: it starts at the next bar */
 static uint8_t cur_pat;                      /* the pattern being scheduled */
 static volatile uint8_t disp_pat;            /* the pattern of the step sounding now */
@@ -815,7 +822,7 @@ static void fire(uint32_t t, uint32_t note, uint32_t vel)
 static void sched(uint32_t s, int32_t base)
 {
     uint32_t t;
-    float T = step_samples(), age = (float)g[G_AGE] / 100.0f;
+    float T = step_samples();
     if (!(s & 15u))
         cur_pat = want_pat;                  /* a new pattern starts with a bar */
     for (t = 0; t < NTRK; t++) {
@@ -828,7 +835,7 @@ static void sched(uint32_t s, int32_t base)
             continue;
         d = base + (int32_t)(T * (float)st->micro / 100.0f);     /* TIMING */
         rnd = rnd * 1664525u + 1013904223u;
-        d += (int32_t)((((float)(rnd >> 8) / 8388608.0f) - 1.0f) * T * 0.3f * (float)g[G_TDRIFT] / 100.0f * age);
+        d += (int32_t)((((float)(rnd >> 8) / 8388608.0f) - 1.0f) * T * 0.3f * (float)g[G_TDRIFT] / 100.0f);
         if (d < 0)
             d = 0;
         if (pend[t].left >= 0)
@@ -1044,32 +1051,29 @@ static volatile uint32_t out_hash;                   /* the host's tests: a runn
 #endif
 
 /* The sound is made in chunks of CHUNK samples: the clock, the hits, pitch, filter and the shared wobble are worked out
- * once a chunk, the oscillators and filters run every sample. AGE does four things here: the voices drift further
- * apart, the whole mix wobbles together (a slow "wow", like a tape that has been stretched, and a faster flutter), the
- * filter darkens, and the mix is saturated and hissed (the rest of the tape stage comes in milestone 5). */
+ * once a chunk, the oscillators and filters run every sample. The four tape controls act here: WOW (the whole mix
+ * wobbles slowly, like a tape that has been stretched, and the voices drift further apart and out of tune with each
+ * other), FLUTTER (a faster, smaller wobble), FILTER (the voices' filters and the drum bus close) and SAT (the mix is
+ * pushed into a soft clip). The rest of the tape stage is milestone 5. */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
     static float db1l, db2l, db1r, db2r;                 /* the drum bus's filters */
-    static float hs1, hs2, hs3, hgate;                   /* the hiss's filters, and its gate: open while sound is playing */
     static const float DPAN_L[NDRUM] = {1.0f, 0.95f, 0.75f, 1.0f}, DPAN_R[NDRUM] = {1.0f, 0.95f, 1.0f, 0.75f};
     uint32_t t0 = plat_ticks24();
     uint32_t i, v, c, t, nch = n / CHUNK, qi = 0;
     int on2;
     float gain = (float)master_q12 / 4096.0f * 8300000.0f;   /* MASTER, read once a block */
-    float age = (float)g[G_AGE] / 100.0f;
-    float wow_c = 60.0f * fm_exp2f(1.6f * fm_log2f(age + 0.0001f));      /* cents, shared: age ^ 1.6 */
-    float flut_c = 10.0f * age * age;
-    float drive = 1.0f + age * 4.0f, mk = (1.0f + age * 0.8f) / drive;   /* mk: unity for quiet sounds, a little more for loud */
-    float hgate_to = 0.0f;
-    float hiss_mod = 1.0f + 0.25f * fm_sin_turns(wow1 * 0.5f) + 0.15f * fm_sin_turns(wow3);   /* the hiss breathes with the tape */
-    float hiss_amp = HISS_GAIN * fm_exp2f(2.8f * fm_log2f(age + 0.0001f));   /* age ^ 2.8: nothing at 0, barely there at 50, plain at 100 */
+    float t_wow = tape_c(g[G_WOW]), t_flut = tape_c(g[G_FLUT]), t_filt = tape_c(g[G_FILT]), t_sat = tape_c(g[G_SAT]);
+    float wow_c = 60.0f * fm_exp2f(1.6f * fm_log2f(t_wow + 0.0001f));      /* WOW: cents, shared by the whole mix: wow ^ 1.6 */
+    float flut_c = 10.0f * t_flut * t_flut;                                  /* FLUTTER: cents, the faster wobble */
+    float drive = 1.0f + t_sat * 4.0f, mk = (1.0f + t_sat * 0.8f) / drive;   /* SAT: mk keeps quiet sounds at unity, a little more for loud */
     /* ---- the control pass: everything that decides what is played, in order, on this core ---- */
     blk_n = n;
     dq_n = 0;
     cur_ch = 0;
     for (i = 0; i < 3u; i++)
-        sp_make(&spv[i], snd[i], age, i);
+        sp_make(&spv[i], snd[i], t_wow, t_filt, i);
     while (ev_r != ev_w) {                   /* the main loop's requests */
         nev_t e = evq[ev_r];
         ev_r = (uint8_t)((ev_r + 1u) & 31u);
@@ -1145,8 +1149,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     for (i = 0; i < n; i++)
         mixl[i] = mixr[i] = b2l[i] = b2r[i] = 0.0f;
     on2 = cores_now() == 2 && plat_cpu2_run(job_hi, 0);    /* voices 4..7 go to the second core, if it takes them */
-    for (c = 0; c < nch; c++) {              /* the drums, summed and put through a bus low-pass (two poles) that closes as AGE rises: dull and a little furry */
-        float dl[CHUNK], dr[CHUNK], kb = lp_coef(5200.0f - 2400.0f * age);
+    for (c = 0; c < nch; c++) {              /* the drums, summed and put through a bus low-pass (two poles) that closes as FILTER rises: dull and a little furry */
+        float dl[CHUNK], dr[CHUNK], kb = lp_coef(5200.0f - 2400.0f * t_filt);
         uint32_t j;
         while (qi < dq_n && dq[qi].ch == c) {    /* the hits that start in this chunk */
             drum_trig(dq[qi].t, dq[qi].var, dq[qi].vel);
@@ -1185,26 +1189,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         mixl[i] += b2l[i];
         mixr[i] += b2r[i];
     }
-    for (v = 0; v < NVOICE; v++)
-        if (vc[v].note >= 0)
-            hgate_to = 1.0f;
-    for (t = 0; t < NDRUM; t++)
-        if (dv[t].on)
-            hgate_to = 1.0f;
     for (i = 0; i < n; i++) {
-        float h, nz;
-        hgate += (hgate_to - hgate) * (hgate_to > hgate ? 0.003f : 0.00009f);   /* the hiss follows the sound: in fast, out in a quarter second */
         gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
-        rnd = rnd * 1664525u + 1013904223u;                      /* hiss: noise between about 300 Hz and 2 kHz, soft at both ends */
-        nz = ((float)(rnd >> 8) / 8388608.0f) - 1.0f;
-        hs1 += (nz - hs1) * 0.22f;
-        hs2 += (hs1 - hs2) * 0.22f;
-        hs3 += (hs2 - hs3) * 0.04f;                              /* and its slow part taken away (about 300 Hz) */
-        h = (hs2 - hs3) * hiss_amp * hiss_mod * hgate;
-        /* AGE drives the mix into a soft clip (the tape's saturation): the quiet parts stay as they are, the loud parts
+        /* SAT drives the mix into a soft clip (the tape's saturation): the quiet parts stay as they are, the loud parts
          * flatten and grow harmonics; a little makeup keeps the level */
-        lr[2 * i] = (int32_t)((fm_tanhf(mixl[i] * drive) * mk + h) * gain_now);
-        lr[2 * i + 1] = (int32_t)((fm_tanhf(mixr[i] * drive) * mk + h * 0.8f) * gain_now);
+        lr[2 * i] = (int32_t)(fm_tanhf(mixl[i] * drive) * mk * gain_now);
+        lr[2 * i + 1] = (int32_t)(fm_tanhf(mixr[i] * drive) * mk * gain_now);
 #ifdef PLAT_HOST
         out_hash = out_hash * 31u + (uint32_t)lr[2 * i] + 7u * (uint32_t)lr[2 * i + 1];
 #endif
@@ -1396,7 +1386,7 @@ static uint8_t *par_ptr(int32_t scr, int32_t pg, int32_t i)
     case SC_FX:
         return pg == 0 ? &snd[ui.mtrk][16 + i] : &g[G_FX0 + i];
     case SC_GLO:
-        return pg == 0 ? &g[i] : pg == 1 ? &g[G_TDRIFT + i] : &g[G_CORES];
+        return pg == 0 ? &g[G_TEMPO + i] : pg == 1 ? &g[G_WOW + i] : pg == 2 ? &g[G_TDRIFT + i] : &g[G_CORES];
     case SC_SCALE:
         return &g[G_ROOT + i];
     default:
@@ -1417,8 +1407,8 @@ static void par_text(const par_t *p, uint32_t v, char *b)
 /* the home screen's four knobs */
 static const struct {
     const char *name;
-    uint8_t idx, hi;
-} HOME_K[4] = {{"AGE", G_AGE, 100}, {"SWING", G_SWING, 75}, {"ECHO", G_ECHO, 100}, {"REVERB", G_REVERB, 100}};
+    uint8_t idx, lo, hi;
+} HOME_K[4] = {{"TEMPO", G_TEMPO, 40, 160}, {"SWING", G_SWING, 50, 75}, {"ECHO", G_ECHO, 0, 100}, {"REVERB", G_REVERB, 0, 100}};
 
 static void screen_text(char *t)             /* the whole screen in words, for a screen reader */
 {
@@ -1593,7 +1583,7 @@ static void knob_turn(int32_t knob, int32_t e)   /* K1..K4 */
     if (ui.scr == SC_HOME) {
         uint8_t *v = &g[HOME_K[knob].idx];
         char t[8];
-        int32_t lo = HOME_K[knob].idx == G_SWING ? 50 : 0;
+        int32_t lo = HOME_K[knob].lo;
         *v = (uint8_t)clamp((int32_t)*v + e * knob_step(lo, HOME_K[knob].hi), lo, HOME_K[knob].hi);
         int_text(*v, t);
         app_say(HOME_K[knob].name, t);
@@ -1931,26 +1921,27 @@ static void foot_label(int32_t i, const char *name, const char *val, uint16_t vc
     text_c(x + 28, 210, &FONT_B, val, vc2);
 }
 
-static void draw_dial(int32_t cx, int32_t cy, int32_t r, uint32_t now)
+static void draw_tape(int32_t x, int32_t y)   /* the four tape controls as small bars: WOW, FLUTTER, FILTER, SAT */
 {
-    int32_t i, n = (int32_t)g[G_AGE] * 24 / 100;
-    float t = (float)now / 1000.0f, v = (float)g[G_AGE] / 100.0f;
-    float wob = (0.018f * fm_sinf(t * 1.7f) + 0.010f * fm_sinf(t * 4.3f + 1.0f)) * (0.3f + v);
-    float a = 0.75f * 3.14159265f + (v + wob) * 1.5f * 3.14159265f;
-    for (i = 0; i <= 24; i++) {              /* the ring: lit up to AGE */
-        float b = 0.75f * 3.14159265f + (float)i / 24.0f * 1.5f * 3.14159265f;
-        int32_t x = cx + (int32_t)(fm_cosf(b) * (float)r), y = cy + (int32_t)(fm_sinf(b) * (float)r);
-        cv_rect(x - 1, y - 1, 3, 3, i <= n ? mix565(C_MUSTARD, C_ORANGE, i * 100 / 24) : C_RULE);
+    static const char *const NAME[4] = {"WOW", "FLUT", "FILT", "SAT"};
+    int32_t i;
+    for (i = 0; i < 4; i++) {
+        uint32_t v = g[G_WOW + i];
+        char t[8];
+        int32_t yy = y + i * 12;
+        cv_text(x, yy, &FONT_XS, NAME[i], C_MUTE);
+        cv_rect(x + 36, yy + 5, 66, 5, C_PANEL);
+        cv_rect(x + 36, yy + 5, (int32_t)v * 66 / 100, 5, mix565(C_TEAL, C_ORANGE, (int32_t)v));
+        int_text((int32_t)v, t);
+        text_r(x + 130, yy, &FONT_XS, t, C_TEXT);
     }
-    cv_line(cx, cy, cx + (int32_t)(fm_cosf(a) * (float)(r - 5)), cy + (int32_t)(fm_sinf(a) * (float)(r - 5)), C_TEXT);
-    cv_rect(cx - 2, cy - 2, 5, 5, C_TEXT);
 }
 
 static void draw_home(uint32_t now)
 {
     char t[24], u[12];
     uint32_t i, s;
-    static const char *const AGEWORD[4] = {"CLEAN RECORDING", "WORN IN", "A TIRED PROJECTOR", "FOUND IN A LOFT"};
+    (void)now;
     int_text(g[G_TEMPO], t);
     text_cat(t, " BPM");
     cv_text(8, 33, &FONT_XS, t, C_TEXT);
@@ -1976,11 +1967,7 @@ static void draw_home(uint32_t now)
             cv_rect(46 + (int32_t)s * 12, y, 10, 8, c);
         }
     }
-    draw_dial(34, 158, 22, now);
-    cv_text(68, 140, &FONT_XS, "AGE", C_MUTE);
-    int_text(g[G_AGE], t);
-    cv_text(68, 152, &FONT_B, t, C_MUSTARD);
-    cv_text(68, 172, &FONT_XS, AGEWORD[g[G_AGE] / 26 > 3 ? 3 : g[G_AGE] / 26], C_TEXT);
+    draw_tape(8, 138);
     t[0] = 0;
     text_cat(t, "TRACK ");
     text_cat(t, TRK_NAME[ui.trk]);
@@ -2103,7 +2090,7 @@ static void draw_params(void)
             text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
         }
     }
-    if (ui.scr == SC_GLO && ui.page == 2) {  /* the CPU page: the render, as the host or the unit measures it */
+    if (ui.scr == SC_GLO && ui.page == 3) {  /* the CPU page: the render, as the host or the unit measures it */
         uint32_t nv = 0, k;
         char n[12];
         for (k = 0; k < NVOICE; k++)
@@ -2270,7 +2257,7 @@ void app_frame(void)
         last_ph = (uint32_t)ph;
         ui.redraw = 1;
     }
-    if (ui.scr == SC_HOME && now - ui.anim_t >= 80u) {   /* the AGE dial wobbles */
+    if (ui.scr == SC_HOME && now - ui.anim_t >= 80u) {   /* (HOME is redrawn about twelve times a second) */
         ui.anim_t = now;
         ui.redraw = 1;
     }
@@ -2348,8 +2335,16 @@ int app_expect(const char *what, int *got)
         *got = st->micro;
     else if (!strcmp(what, "preset"))        /* the selected melodic track's preset */
         *got = pre[ui.mtrk];
-    else if (!strcmp(what, "age"))
-        *got = g[G_AGE];
+    else if (!strcmp(what, "wow"))           /* the four tape controls, and timing drift */
+        *got = g[G_WOW];
+    else if (!strcmp(what, "flutter"))
+        *got = g[G_FLUT];
+    else if (!strcmp(what, "filter"))
+        *got = g[G_FILT];
+    else if (!strcmp(what, "sat"))
+        *got = g[G_SAT];
+    else if (!strcmp(what, "tdrift"))
+        *got = g[G_TDRIFT];
     else if (!strcmp(what, "tempo"))
         *got = g[G_TEMPO];
     else if (!strcmp(what, "swing"))

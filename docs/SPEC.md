@@ -5,8 +5,8 @@
 Pirogue is a sequencer-first groovebox for the M-VAVE FM-1, built around one sound: warm, slightly detuned,
 worn-out electronic music in the spirit of late-90s Scottish downtempo, the sound of educational films played from
 a tired projector. You program patterns on 8 tracks (4 drums, 3 melodic, 1 texture) and chain them into songs. While
-a song plays, the keys can play a lead line on top. Degradation is the instrument's resting state, not an effect: one
-global control, AGE, moves the whole mix from a clean recording to a cassette found in a loft. Everything is
+a song plays, the keys can play a lead line on top. Degradation is the instrument's resting state, not an effect: four
+global tape controls (WOW, FLUTTER, FILTER, SAT) move the whole mix from a clean recording to a cassette found in a loft. Everything is
 synthesized; there are no samples in v1.
 
 ## Platform and licence
@@ -25,7 +25,7 @@ synthesized; there are no samples in v1.
 
 1. **Nothing is perfectly in tune or on time.** Every melodic voice drifts in pitch on its own slow random walk, and
    steps can sit slightly off the grid. Regular LFOs sound like a chorus pedal; random walks sound like tape.
-2. **AGE ties everything together.** One control, always reachable, sets how worn the whole instrument sounds.
+2. **The tape controls tie everything together.** Four global controls on the GLO page (WOW, FLUTTER, FILTER, SAT) set how worn the whole instrument sounds. There is no single AGE knob and no hiss.
 3. **Slow, dark and round by default.** Default tempo 90 BPM with swing, filters half closed, reverb long and dark.
    A new project should sound right before anything is changed.
 4. **Sequencer first, live lead second.** Programming patterns is the main way to work. A live lead over playback is
@@ -69,7 +69,7 @@ texture. REC records into the selected track.
 
 ### Per-voice drift
 
-Every melodic voice has its own pitch random walk: rate 0..100, depth 0..50 cents, scaled by AGE. Notes in a chord
+Every melodic voice has its own pitch random walk: rate 0..100, depth 0..50 cents, scaled by WOW. Notes in a chord
 drift apart and back. The drift continues across notes so a held pad never settles.
 
 ### Track sound parameters (per melodic track)
@@ -83,24 +83,31 @@ Exact ranges are for the code to fix; every parameter maps to 0..127 for MIDI CC
 
 | Effect | Where | Cost note |
 | --- | --- | --- |
-| Tape | instrument bus (melodic tracks, LIVE LEAD, BROADCAST, effect returns), always on | wow and flutter (a few ms of modulated delay), saturation, darkening low-pass, occasional dropouts; all driven by AGE |
-| Drum tape | drum bus, always on | the same stage, lighter: driven by AGE × DRUM AGE |
-| Hiss | master, after the two buses meet | driven by AGE |
+| Tape | instrument bus (melodic tracks, LIVE LEAD, BROADCAST, effect returns), always on | wow and flutter (pitch wobble of the whole mix), saturation, a darkening low-pass; driven by the four tape controls. Occasional dropouts are a candidate fifth control |
+| Drum tape | drum bus, always on | the same stage, lighter: DRUM AGE is the fraction of the tape controls the drums get (not live yet; for now the drum bus follows FILTER in full) |
 | Drum crunch | drum bus | sample-rate and bit reduction, compression, low-pass; amount per kit |
 | Chorus | send | Juno-style, two modulated short delays |
 | Echo | send | mono, at half sample rate, each repeat darker and more worn; up to about 1 s (about 44 KB) |
 | Reverb | send | long and dark, feedback-delay network at reduced rate; the most expensive effect |
 | Reverse | echo mode | the echo buffer played backwards for reversed swells |
 
-### AGE
+### The tape controls (GLO page, TAPE)
 
-One value, 0..100, global. At 0: clean, in tune, full bandwidth. At 50 (the default): audible wow, soft saturation,
-highs rolled off, faint hiss, drift at the tracks' own depth. At 100: heavy wow, strong flutter, dropouts, dark and
-narrow, drift doubled. AGE is on the HOME screen (KNOB 1) and on the GLO page.
+Four controls, each 0..100, all global, all defaulting to 50. They replace the single AGE control of the first draft (and
+the hiss): that one control did too many things at once, and its top was almost unusable.
 
-**DRUM AGE** (0..100 %, default 30 %, on the GLO page) is the fraction of AGE the drums get: at AGE 100 and DRUM AGE
-30 %, the drum bus is worn as much as the instruments would be at AGE 30. The drums stay firm while everything
-around them decays. Drum crunch (the sampler character) is separate and set per kit.
+| Control | What it does |
+| --- | --- |
+| WOW | the whole mix wobbles slowly in pitch, like a tape that has been stretched; each voice also drifts further from the others and each note is a little more out of tune (up to 20 cents) |
+| FLUTTER | a faster, smaller pitch wobble (about 7 Hz, up to 6 cents) |
+| FILTER | the voices' filters and the drum bus close: higher means more of the top is rolled off, as on a worn tape |
+| SAT | the mix is pushed into a soft clip: warmer, then crumblier |
+
+Each control keeps its own curve. Up to 60 the value is used as it is; above 60 it climbs half as fast, so 100 sounds like
+what the old AGE 80 did. At 0 the four are clean, in tune and full bandwidth. TIMING DRIFT (MORE page) is a plain control of
+its own and no longer depends on them. **DRUM AGE** (0..100 %, default 30 %) stays in the spec as the fraction of the four
+controls the drums get; it is not live yet (the drum bus follows FILTER in full, as the DUST kit was tuned that way).
+Drum crunch (the sampler character) is separate and set per kit.
 
 ### Sound library (v1 content)
 
@@ -117,7 +124,7 @@ Preset and kit names are original. No track titles or album names from any artis
 - Per step: on/off, note (melodic tracks), chord type (CHORDS: minor 7, minor 9, major 7, major 9, sus2, sus4, add9,
   power), velocity, probability (0..100 %), micro-timing (-50..+50 % of a step), and for drums the sound variant.
 - 16 patterns per project; a song is a chain of up to 64 pattern entries with repeat counts.
-- Tempo 40..160 BPM, default 90. Swing 50..75 %, default 58 %. Global timing drift 0..100, scaled by AGE.
+- Tempo 40..160 BPM, default 90. Swing 50..75 %, default 58 %. Global timing drift 0..100 (default 10).
 - Scale setting (root and scale) for the keys and for note entry; MELODY and BASS can follow it.
 - Live recording (REC): notes played on the keys go into the selected melodic track, quantized to steps with
   micro-timing kept.
@@ -144,12 +151,12 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | FX | effect sends and effect settings | same |
 | SCL | scale and root; chord types on CHORDS | same |
 | ARP | arpeggiator on the selected melodic track | same |
-| GLO | global: tempo, swing, AGE, DRUM AGE, timing drift, MIDI | same |
+| GLO | global: tempo, swing, DRUM AGE; the four tape controls; timing drift, MIDI; CPU | same |
 | SAVE | save the project (confirm screen) | same |
 | SELECT | page / parameter group | same |
 | ALGORITHM | engine (FM / analog) or FM algorithm | same |
 | PRESETS | preset of the selected track; on HOME: pattern | same |
-| KNOB 1..4 | the current page's four parameters; HOME: AGE, swing, echo send, reverb send | per-step values while a step is held |
+| KNOB 1..4 | the current page's four parameters; HOME: tempo, swing, echo send, reverb send | per-step values while a step is held |
 | MASTER | volume (platform) | same |
 
 Key velocity and pressure (`APP_TOUCH`) are used for the LIVE LEAD and for REC.
@@ -159,12 +166,12 @@ Key velocity and pressure (`APP_TOUCH`) are used for the LIVE LEAD and for REC.
 All 240 × 240, dark background, a faded 70s palette (warm browns, mustard, dusty teal, faded orange), soft text.
 
 - **HOME:** PIROGUE, transport state, tempo, current pattern and song position, 8 track lanes as small step rows
-  with the playhead, AGE as a large slowly wobbling dial, the four knob assignments at the bottom.
+  with the playhead, the four tape controls as small bars, the four knob assignments at the bottom.
 - **STEP:** the selected track's 16 steps large, with note or chord labels and probability shown as dimming; the
   held step's values when editing.
 - **TRACK SOUND (EDIT / ENV / LFO):** the parameter pages of the selected track, four values per page.
 - **FX:** sends and the settings of tape, chorus, echo, reverb, drum crunch.
-- **GLO:** tempo, swing, AGE, DRUM AGE, timing drift, MIDI channel and clock settings.
+- **GLO:** tempo, swing, DRUM AGE; the TAPE page (wow, flutter, filter, sat); timing drift, MIDI channel and clock settings; CPU.
 - **SONG:** the pattern chain, editable.
 - **SAVE / LOAD:** project slots.
 - **CPU:** the measured render load, reachable from GLO, for development.
@@ -183,7 +190,7 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 ## MIDI
 
 - In (USB and TRS): notes to the selected track (as the keys) on one channel, to tracks on per-track channels (off by default); CC to
-  track parameters and AGE; clock and start / stop.
+  track parameters and the tape controls; clock and start / stop.
 - Out (USB): clock and start / stop; optionally the LIVE LEAD's notes.
 
 ## Budgets
@@ -209,7 +216,8 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 
 - 16 steps per pattern in v1.
 - The LIVE LEAD plays the selected track's sound.
-- Drums get a fraction of AGE (DRUM AGE, default 30 %).
+- Drums get a fraction of the tape controls (DRUM AGE, default 30 %; not live yet).
+- AGE is decomposed into four controls on a TAPE page (WOW, FLUTTER, FILTER, SAT); no master AGE knob, no hiss (decided with Ashveen, milestone 3.1).
 - Testing in the browser emulator only, no `.rfm1` build in v1.
 - The FM engine is written for Pirogue, not ported from Felucca: six operators, 16 wirings with two feedback choices each (32 algorithms), per-operator ratio, level and ring time.
 - On one core the melodic pool is capped at six voices (BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1).
@@ -232,7 +240,7 @@ Each milestone ends with the host tests passing, the emulator published, and doc
    the four drum voices and one kit.
 3. **Melodic engines:** analog and FM with the 8-voice pool and per-track reserves, per-voice drift; the second core.
 4. **Chords and the live lead:** chord mode on CHORDS, scales, the LIVE LEAD over playback, REC.
-5. **Tape and AGE:** the master tape stage and the AGE macro.
+5. **Tape:** the master tape stage behind the four tape controls (the controls and their basic effect exist since 3.1), DRUM AGE live, dropouts if wanted.
 6. **Effects:** drum crunch, chorus, echo (with reverse), reverb.
 7. **BROADCAST:** the texture generator and its 8 textures.
 8. **Storage and songs:** projects, the song chain, MIDI in and clock, companion backup.
