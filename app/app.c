@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.5"
+#define APP_REV "M3.6"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -48,7 +48,7 @@ static uint8_t set_dirty;                /* changed since the last save: SAVE is
 #define NTRK 8
 #define NPAT 16
 #define NSTEP 16
-#define NPRESET 8                        /* 0..3 analog, 4..7 FM */
+#define NPRESET 10                       /* 0..3 EMBER (analog), 4..9 FM */
 #define NSND 20                          /* a melodic track's parameters: 16 for the sound (four pages), 4 for the sends */
 #define NG 19                            /* the global parameters */
 
@@ -147,6 +147,10 @@ static const struct {
     {"SCHOOL BELL", {56, 62, 0, 96, 0, 70, 127, 112, 36, 40, 0, 6, 64, 74, 0, 70, 20, 50, 40, 64}},
     /* round and low, with a sub octave and a little slide */
     {"ROUND BASS", {52, 0, 36, 108, 3, 60, 120, 52, 20, 14, 38, 0, 64, 46, 40, 0, 0, 0, 10, 64}},
+    /* a choir of sines heard from an attic: slow in, smeared, drifting */
+    {"ATTIC CHOIR", {44, 0, 0, 100, 70, 80, 118, 100, 30, 40, 0, 14, 64, 70, 0, 100, 60, 20, 80, 64}},
+    /* two radios a hair off the same station: a pair of voices that beat against each other */
+    {"TWO RADIOS", {50, 6, 0, 96, 30, 80, 110, 90, 40, 36, 0, 10, 64, 70, 0, 90, 40, 35, 55, 64}},
 };
 
 /* Six-operator FM, my own: an operator is a sine wave; the ones that are not carriers (the sounding ones) bend the phase of
@@ -176,23 +180,31 @@ static const fmalg_t FMALG[16] = {
     {0x13, {0x0C, 0x0C, 0, 0, 0x20, 0}, 5, 3},           /* 3 and 4 bend both of 1 and 2, and 6 > 5 */
 };
 typedef struct {
-    uint8_t alg;                         /* 0..31 */
+    uint8_t alg;                         /* the wiring and which operator feeds back: wiring * 2 + 0 or 1 */
+    uint8_t shape;                       /* DEW, PEWTER, HAZE, RESIN or MOIRE: 0..4 */
     uint16_t ratio[6];                   /* frequency against the note, in 1/256 */
     uint8_t lev[6];                      /* 0..127 */
     uint8_t dec[6];                      /* how long the operator rings, 0..127, like an envelope time (126 and up: it holds) */
 } fmo_t;
 #define R(x) ((uint16_t)((x) * 256.0f + 0.5f))
-static const fmo_t FMO[4] = {
-    /* MUSIC BOX: three pairs, the carriers at 1, 3 and 5 times the note, each bent by a faster-dying partner */
-    {6, {R(1.0), R(4.0), R(3.0), R(7.0), R(5.0), R(9.0)}, {110, 62, 48, 44, 22, 30}, {88, 60, 78, 50, 66, 40}},
-    /* LOFT EP: a body pair, and a pair with a tine at 14 times that dies in a few hundredths of a second */
-    {6, {R(1.0), R(1.0), R(1.002), R(14.0), R(1.0), R(1.0)}, {110, 48, 52, 36, 0, 0}, {104, 78, 100, 40, 0, 0}},
-    /* SCHOOL BELL: two carriers (1 and a minor third above it) with their own stacks of inharmonic partners */
-    {2, {R(1.0), R(3.5), R(1.19), R(2.0), R(3.0), R(5.04)}, {105, 70, 48, 34, 30, 26}, {112, 90, 106, 88, 76, 60}},
-    /* ROUND BASS: a sine bent by a copy of itself that feeds back, with an octave under it */
-    {3, {R(1.0), R(1.0), R(0.5), R(1.0), R(1.0), R(1.0)}, {118, 52, 46, 18, 0, 0}, {100, 62, 104, 56, 0, 0}},
+static const fmo_t FMO[6] = {                /* the operators of FM presets 4..9 (the first preset of each shape is that shape's own sound) */
+    /* MUSIC BOX (DEW): three pairs, the carriers at 1, 3 and 5 times the note, each bent by a faster-dying partner */
+    {6, 0, {R(1.0), R(4.0), R(3.0), R(7.0), R(5.0), R(9.0)}, {110, 62, 48, 44, 22, 30}, {88, 60, 78, 50, 66, 40}},
+    /* LOFT EP (DEW): a body pair, and a pair with a tine at 14 times that dies in a few hundredths of a second */
+    {6, 0, {R(1.0), R(1.0), R(1.002), R(14.0), R(1.0), R(1.0)}, {110, 48, 52, 36, 0, 0}, {104, 78, 100, 40, 0, 0}},
+    /* SCHOOL BELL (PEWTER): one carrier at the foot of a tall stack of inharmonic partners, each dying sooner than the one below */
+    {0, 1, {R(1.0), R(1.83), R(3.1), R(0.95), R(2.4), R(0.5)}, {105, 62, 34, 28, 20, 14}, {108, 96, 80, 82, 60, 50}},
+    /* ROUND BASS (RESIN): one carrier, bent by five partners (the second feeds back on itself); the partners die first, so the tone goes from buzzy to round */
+    {23, 3, {R(1.0), R(1.0), R(2.0), R(1.004), R(3.0), R(0.5)}, {118, 58, 34, 30, 16, 22}, {100, 62, 50, 70, 40, 30}},
+    /* ATTIC CHOIR (HAZE): five sines (slightly out of tune with the harmonics) smeared by one slow bender that is nearly, but not quite, the note */
+    {16, 2, {R(1.0), R(2.004), R(3.0), R(4.006), R(6.0), R(0.4985)}, {100, 62, 44, 30, 18, 46}, {127, 127, 127, 127, 127, 110}},
+    /* TWO RADIOS (MOIRE): two carriers a hair apart, bent by the same two partners, with a quiet octave under */
+    {30, 4, {R(1.0), R(1.0045), R(2.0), R(3.0), R(0.5), R(1.5)}, {100, 100, 44, 26, 34, 18}, {118, 118, 84, 60, 110, 90}},
 };
-static fmo_t fmo[3];                     /* each melodic track's operators (loaded with an FM preset) */
+/* the ALGO knob: EMBER (the analog engine), then the five FM shapes. Position 0 is EMBER; position n is shape n - 1. */
+static const char *const SHAPE_NAME[6] = {"EMBER", "DEW", "PEWTER", "HAZE", "RESIN", "MOIRE"};
+static const uint8_t SHAPE_PRE[5] = {4, 6, 8, 7, 9};   /* the preset whose operators are each shape's own sound */
+static fmo_t fmo[3];                     /* each melodic track's operators (loaded with an FM preset, or with a shape) */
 static uint8_t eng[3];                   /* each melodic track's engine: 0 analog, 1 FM */
 static uint8_t last_pre[2][3] = {{0, 1, 2}, {4, 4, 4}};   /* the last analog and FM preset of each track: the ALGO knob goes back to them */
 
@@ -218,6 +230,13 @@ static void preset_load(int32_t mt, int32_t p)
         fmo[mt] = FMO[p - 4];
     for (i = 0; i < NSND; i++)
         snd[mt][i] = PRESET[p].p[i];
+}
+
+/* move an FM track to another shape: the preset's own operators if it is of that shape, else the shape's own sound
+ * (the preset's macros, drift, envelope and so on stay) */
+static void shape_set(int32_t mt, int32_t sh)
+{
+    fmo[mt] = FMO[(FMO[pre[mt] - 4].shape == sh ? pre[mt] : SHAPE_PRE[sh]) - 4];
 }
 
 static void steps_init(void)
@@ -1720,28 +1739,18 @@ static void encoder_turn(uint32_t k, int32_t e)
         } else {
             app_say("SELECT", "SOON");
         }
-    } else if (k == EN_ALGO) {                   /* ANALOG, then FM algorithm 1 to 32: one row of positions */
+    } else if (k == EN_ALGO) {                   /* EMBER, DEW, PEWTER, HAZE, RESIN, MOIRE: one row of six */
         if (!is_melodic(ui.trk)) {
             app_say("ENGINE", ui.trk < 4 ? "DRUMS" : "SOON");
         } else {
-            int32_t mt = ui.mtrk;
-            char t[12] = "FM ";
-            if (!eng[mt]) {
-                if (e > 0) {                     /* to FM: its last preset, from its first algorithm on */
-                    preset_load(mt, last_pre[1][mt]);
-                    int_text(fmo[mt].alg + 1, t + 3);
-                    app_say("ENGINE", t);
-                } else {
-                    app_say("ENGINE", "ANALOG");
-                }
-            } else if (e < 0 && (int32_t)fmo[mt].alg + e < 0) {   /* below algorithm 1: back to analog */
-                preset_load(mt, last_pre[0][mt]);
-                app_say("ENGINE", "ANALOG");
-            } else {
-                fmo[mt].alg = (uint8_t)clamp((int32_t)fmo[mt].alg + e, 0, 31);
-                int_text(fmo[mt].alg + 1, t + 3);
-                app_say("ALGORITHM", t);
-            }
+            int32_t mt = ui.mtrk, pos = eng[mt] ? 1 + (int32_t)fmo[mt].shape : 0, np = clamp(pos + e, 0, 5);
+            if (np == 0 && pos != 0)
+                preset_load(mt, last_pre[0][mt]);        /* back to EMBER: the analog preset it left */
+            else if (pos == 0 && np != 0)
+                preset_load(mt, last_pre[1][mt]);        /* to FM: the last FM preset, in its own shape */
+            else if (np != pos)
+                shape_set(mt, np - 1);
+            app_say("ENGINE", SHAPE_NAME[eng[mt] ? 1 + fmo[mt].shape : 0]);
             if (mt == 2) {                       /* MELODY's preset is what SAVE keeps for now */
                 set.wave = pre[2];
                 set_dirty = 1;
@@ -2093,14 +2102,20 @@ static void draw_params(void)
             text_cat(t, " DUST");
             text_r(232, 36, &FONT_XS, t, TRK_COL[ui.trk]);
         } else {
+            char u[40];
+            u[0] = 0;
+            if (!eng[ui.mtrk] || FMO[pre[ui.mtrk] - 4].shape == fmo[ui.mtrk].shape) {   /* the preset's name, unless the shape was changed under it */
+                text_cat(u, PRESET[pre[ui.mtrk]].name);
+                text_cat(u, " ");
+            }
+            if (eng[ui.mtrk])
+                text_cat(u, SHAPE_NAME[1 + fmo[ui.mtrk].shape]);
             text_cat(t, TRK_NAME[ui.mtrk + 4]);
             text_cat(t, " ");
-            text_cat(t, PRESET[pre[ui.mtrk]].name);
-            if (eng[ui.mtrk]) {
-                char n[12];
-                text_cat(t, " FM");
-                int_text(fmo[ui.mtrk].alg + 1, n);
-                text_cat(t, n);
+            text_cat(t, u);
+            if (text_w(&FONT_XS, t) > 140) {     /* too long beside the page title: the track name goes */
+                t[0] = 0;
+                text_cat(t, u);
             }
             text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
         }
@@ -2375,8 +2390,8 @@ int app_expect(const char *what, int *got)
         *got = (int)n;
     } else if (!strcmp(what, "eng"))         /* the selected melodic track's engine, 0 analog 1 FM */
         *got = eng[ui.mtrk];
-    else if (!strcmp(what, "alg"))           /* its FM algorithm, 1..32 */
-        *got = fmo[ui.mtrk].alg + 1;
+    else if (!strcmp(what, "shape"))           /* 0 = EMBER, 1..5 = the FM shape on the selected melodic track */
+        *got = eng[ui.mtrk] ? 1 + fmo[ui.mtrk].shape : 0;
     else if (!strcmp(what, "cores"))         /* cores the render is using */
         *got = cores_now();
     else if (!strcmp(what, "load"))          /* the render's load, tenths of a percent of a block */

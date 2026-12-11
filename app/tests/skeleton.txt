@@ -124,19 +124,24 @@ turn PRESET 1
 wait 30
 expect preset 2
 expect wave 0
-# ALGO is the engine now (milestone 3): to FM and back to the analog preset it left
+# ALGO is one row: EMBER (analog), then the FM shapes DEW, PEWTER, HAZE, RESIN, MOIRE; going to FM brings its last preset, down to EMBER the analog preset it left
 turn ALGO 1
 wait 30
 expect eng 1
 expect preset 4
-expect alg 7
+expect shape 1
+turn ALGO 3
+wait 30
+expect shape 4
+expect eng 1
 turn ALGO -3
 wait 30
-expect alg 4
 expect eng 1
-turn ALGO -5
+expect shape 1
+turn ALGO -1
 wait 30
 expect eng 0
+expect shape 0
 expect preset 2
 # the TONE page is the fourth: FILTER ENV, RESONANCE, SUB, SPREAD (the track is on SOFT BASS by now: 70, 40, 100, 0)
 turn SELECT 3

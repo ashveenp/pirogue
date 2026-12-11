@@ -58,9 +58,10 @@ texture. REC records into the selected track.
 
 ### Engines
 
-- **FM (6 operators, 32 algorithms)**, written for Pirogue: bells, music boxes, mallets, electric pianos, round
-  basses, glassy leads.
-- **Analog (oscillators, filter, envelopes)**, ported from Felucca: detuned pads (two saw/pulse oscillators, low-pass
+- **FM (6 operators, five shapes)**, written for Pirogue: bells, music boxes, mallets, electric pianos, round
+  basses, glassy leads. The shapes are DEW (small sweet tines), PEWTER (dull metal), HAZE (smeared sines), RESIN (thick, buzzy)
+  and MOIRE (two voices beating).
+- **Analog (oscillators, filter, envelopes), called EMBER**, ported from Felucca: detuned pads (two saw/pulse oscillators, low-pass
   filter, slow envelopes), thin monophonic leads with portamento, soft basses.
 - **Drums**, ported from Felucca's drum voices, tuned for soft, dull, heavy sounds.
 - **BROADCAST:** a small generator: test tones (sines at fixed frequencies), shortwave whistles (slowly swept sines
@@ -75,7 +76,7 @@ drift apart and back. The drift continues across notes so a held pad never settl
 ### Track sound parameters (per melodic track)
 
 Engine and preset; for analog: oscillator mix, detune, filter cutoff and resonance, filter envelope amount, amp
-attack / decay / sustain / release, portamento; for FM: algorithm, the preset's operator levels exposed as two
+attack / decay / sustain / release, portamento; for FM: shape, the preset's operator levels exposed as two
 macros (BRIGHTNESS, METAL), amp envelope. Shared: drift depth, chorus send, echo send, reverb send, pan, level.
 Exact ranges are for the code to fix; every parameter maps to 0..127 for MIDI CC.
 
@@ -154,7 +155,7 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | GLO | global: tempo, swing, DRUM AGE; the four tape controls; timing drift, MIDI; CPU | same |
 | SAVE | save the project (confirm screen) | same |
 | SELECT | page / parameter group | same |
-| ALGORITHM | engine (FM / analog) or FM algorithm | same |
+| ALGORITHM | one row: EMBER (analog), then the FM shapes DEW, PEWTER, HAZE, RESIN, MOIRE | same |
 | PRESETS | preset of the selected track; on HOME: pattern | same |
 | KNOB 1..4 | the current page's parameters (HOME has no knobs; tempo and swing are on GLO, sends on FX) | per-step values while a step is held |
 | MASTER | volume (platform) | same |
@@ -219,7 +220,7 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 - Drums get a fraction of the tape controls (DRUM AGE, default 30 %; not live yet).
 - AGE is decomposed into four controls on a TAPE page (WOW, FLUTTER, FILTER, SAT); no master AGE knob, no hiss (decided with Ashveen, milestone 3.1).
 - Testing in the browser emulator only, no `.rfm1` build in v1.
-- The FM engine is written for Pirogue, not ported from Felucca: six operators, 16 wirings with two feedback choices each (32 algorithms), per-operator ratio, level and ring time.
+- The FM engine is written for Pirogue, not ported from Felucca: six operators, five named shapes (revision 3.6: measured, the 32 algorithms were only about 5 different sounds), each a wiring plus its own ratios, levels and ring times; FEEDBACK is a single knob.
 - On one core the melodic pool is capped at six voices (BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1).
 - A stolen voice is not faded; the envelope carries on, so there is no click.
 

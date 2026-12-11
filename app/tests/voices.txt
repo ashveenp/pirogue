@@ -87,14 +87,14 @@ expect res1 4
 tap PLAY
 wait 8000
 expect voices 0
-# Part 3: the FM engine, on the BASS track (selected): ROUND BASS is FM preset 7 (algorithm 4), the keys play it
+# Part 3: the FM engine, on the BASS track (selected): ROUND BASS is FM preset 7, in the shape RESIN (position 4 of the ALGO row), the keys play it
 tap EDIT
 wait 30
 turn PRESET 5
 wait 30
 expect eng 1
 expect preset 7
-expect alg 4
+expect shape 4
 expect snd0 52
 expect snd2 36
 peakreset
@@ -110,27 +110,33 @@ expect voices 0
 turn K2 3
 wait 30
 expect snd1 12
-# ALGO: one step is the next algorithm; below 1 is back to the last analog preset it passed (PRESET 5 went 3, 4, 5, 6, 7: DUST LEAD)
+# ALGO is one row: EMBER (the analog engine), DEW, PEWTER, HAZE, RESIN, MOIRE. Up is the next shape, and it stops at MOIRE
 turn ALGO 1
 wait 30
-expect alg 5
+expect shape 5
 expect eng 1
 turn ALGO 1
-turn ALGO 1
 wait 30
-expect alg 7
-turn ALGO -30
+expect shape 5
+# down to DEW, then below it is back to the last analog preset it passed (PRESET 5 went 3, 4, 5, 6, 7: DUST LEAD)
+turn ALGO -4
+wait 30
+expect shape 1
+expect eng 1
+turn ALGO -1
 wait 30
 expect eng 0
+expect shape 0
 expect preset 3
 turn ALGO 1
 wait 30
 expect eng 1
 expect preset 7
-# every one of the 32 algorithms makes sound, and none clips: algorithm 1 to 32, each a held note
+expect shape 4
+# every shape makes sound, and none clips: DEW, PEWTER, HAZE, RESIN, MOIRE, each a held note (the preset's macros stay)
 turn ALGO -3
 wait 30
-expect alg 1
+expect shape 1
 peakreset
 key 12 down
 wait 250
@@ -140,7 +146,7 @@ key 12 up
 wait 150
 turn ALGO 1
 wait 30
-expect alg 2
+expect shape 2
 peakreset
 key 12 down
 wait 250
@@ -150,7 +156,7 @@ key 12 up
 wait 150
 turn ALGO 1
 wait 30
-expect alg 3
+expect shape 3
 peakreset
 key 12 down
 wait 250
@@ -160,7 +166,7 @@ key 12 up
 wait 150
 turn ALGO 1
 wait 30
-expect alg 4
+expect shape 4
 peakreset
 key 12 down
 wait 250
@@ -170,7 +176,7 @@ key 12 up
 wait 150
 turn ALGO 1
 wait 30
-expect alg 5
+expect shape 5
 peakreset
 key 12 down
 wait 250
@@ -178,19 +184,12 @@ expect peak_db_min -34
 expect peak_db_max -1
 key 12 up
 wait 150
-turn ALGO 1
+# every FM preset (4 to 9) is in its own shape and sounds
+turn PRESET -10
 wait 30
-expect alg 6
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
+turn PRESET 4
 wait 30
-expect alg 7
+expect shape 1
 peakreset
 key 12 down
 wait 250
@@ -198,39 +197,18 @@ expect peak_db_min -34
 expect peak_db_max -1
 key 12 up
 wait 150
-turn ALGO 1
+turn PRESET 1
 wait 30
-expect alg 8
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
+expect shape 1
+turn PRESET 1
 wait 30
-expect alg 9
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
+expect shape 2
+turn PRESET 1
 wait 30
-expect alg 10
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
+expect shape 4
+turn PRESET 1
 wait 30
-expect alg 11
+expect shape 3
 peakreset
 key 12 down
 wait 250
@@ -238,9 +216,9 @@ expect peak_db_min -34
 expect peak_db_max -1
 key 12 up
 wait 150
-turn ALGO 1
+turn PRESET 1
 wait 30
-expect alg 12
+expect shape 5
 peakreset
 key 12 down
 wait 250
@@ -248,205 +226,5 @@ expect peak_db_min -34
 expect peak_db_max -1
 key 12 up
 wait 150
-turn ALGO 1
-wait 30
-expect alg 13
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 14
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 15
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 16
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 17
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 18
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 19
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 20
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 21
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 22
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 23
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 24
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 25
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 26
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 27
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 28
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 29
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 30
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 31
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-turn ALGO 1
-wait 30
-expect alg 32
-peakreset
-key 12 down
-wait 250
-expect peak_db_min -34
-expect peak_db_max -1
-key 12 up
-wait 150
-wait 3000
+wait 9000
 expect voices 0
