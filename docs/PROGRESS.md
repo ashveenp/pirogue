@@ -24,10 +24,11 @@ Last updated: 2026-12-11 (milestone 1).
 
 The app is PIROGUE, every control does something visible, every screen is drawn, and the keys play one analog voice.
 
-- **Voice:** four at once (a fifth takes the oldest). Two saw waves `DETUNE` apart (WAVE morphs them toward a triangle), two low-pass filters, an attack/decay/sustain/release envelope, and a slow random pitch drift whose width follows AGE (at AGE 50 it is the track's own depth, at 100 it doubles). Four presets: TAPE KEYS, WARM PAD, SOFT BASS, DUST LEAD. BASS, CHORDS and MELODY each hold their own sound; the keys play whichever melodic track was selected last. Output passes a soft `tanh`, so four loud voices round off rather than clip. The saws are not band-limited, so very high notes alias a little (the filter hides most of it); worth revisiting in milestone 3.
+- **Voice:** four at once (a fifth takes the oldest). Two saw waves `DETUNE` apart (WAVE morphs them toward a triangle) plus a sub-octave sine, through a resonant two-pole low-pass filter that an envelope opens (FILTER ENV), an attack/decay/sustain/release envelope, portamento (slide between notes), vibrato, a per-voice pitch drift, and a stereo spread (each note has its own place). Four presets: TAPE KEYS (a pluck), WARM PAD (slow bloom, wide), SOFT BASS (sub octave, a little slide), DUST LEAD (resonant, gliding, wobbling).
+- **AGE (first taste, the full tape stage is milestone 5):** at 0 the pitch is steady (measured 0.4 cents); at 50 it wanders about 25 cents either way, at 100 about 70 (seasick). It does this with a slow shared wow plus a faster flutter (every voice moves together, like a stretched tape) and a wider per-voice drift, and it darkens the filter by up to 1.5 octaves. Version one of the drift was about 40 times too small: the random walk was smoothed so much that its depth setting hardly showed; it is now scaled back up. BASS, CHORDS and MELODY each hold their own sound; the keys play whichever melodic track was selected last. Output passes a soft `tanh`, so four loud voices round off rather than clip. The saws are not band-limited, so very high notes alias a little (the filter hides most of it); worth revisiting in milestone 3.
 - **Screens:** HOME, STEP, SOUND (EDIT, ENV, LFO), FX (SENDS, SETTINGS), GLOBAL (TIME, MORE, CPU), SCALE, SONG, SAVE, ARP. Screenshots of each are in `app/docs/img/`.
 - **Controls as built:** SEQ toggles PLAY and STEP mode. HOME pressed twice opens SONG. SEL is the spec's SCL (scale). On HOME, SELECT picks the track and PRESET picks the pattern; on other screens SELECT turns the pages and PRESET changes the preset. In STEP mode the white keys toggle steps (hold one and turn K1 to K4 for note, velocity, probability, timing; editing a step switches it on), black keys 1 to 8 pick the track, 9, 10, 11 copy, paste, clear. PLAY starts a silent playhead that follows TEMPO. PLAY held and REC says TAPE STOP SOON. REC arms (a light, nothing records yet). ALGO says FM SOON. ARP says SOON.
-- **Live now:** DETUNE, CUTOFF, WAVE, LEVEL, ATTACK, DECAY, SUSTAIN, RELEASE, DRIFT RATE, DRIFT DEPTH, TEMPO (the playhead) and AGE (the drift). Everything else you can turn is stored and shown with an orange SOON.
+- **Live now:** DETUNE, CUTOFF, WAVE, LEVEL, ATTACK, DECAY, SUSTAIN, RELEASE, DRIFT RATE, DRIFT DEPTH, PORTAMENTO, VIBRATO, FILTER ENV, RESONANCE, SUB, SPREAD (a fourth TONE page on SOUND), TEMPO (the playhead) and AGE. Everything else you can turn is stored and shown with an orange SOON.
 - **Patterns:** 16 patterns of 8 tracks of 16 steps are held in memory (10 KB of RAM). They make no sound and are not saved until milestone 8.
 
 ### What SAVE keeps for now
@@ -43,7 +44,7 @@ Only the octave and the MELODY track's preset, in the template's 8-byte settings
 
 ### Build
 
-Firmware builds, all checks ok: 99,696 B of flash, 39,668 B of 98,304 B RAM (up from 28 KB because of the patterns). `fm1.toml`'s `screenshot` path now points at `app/docs/img/screen-playing.png` (it was relative to the wrong folder).
+Firmware builds, all checks ok: 102,944 B of flash, 40,788 B of 98,304 B RAM (up from 28 KB because of the patterns). `fm1.toml`'s `screenshot` path now points at `app/docs/img/screen-playing.png` (it was relative to the wrong folder).
 
 ## Next: milestone 2 (Sequencer and drums)
 

@@ -84,3 +84,8 @@ K1 TO K4: VALUES	knobs one to four change the values
 BLACK KEYS 1 TO 8: TRACK	black keys one to eight pick the track
 9 COPY    10 PASTE    11 CLEAR	black keys nine copy, ten paste, eleven clear
 HOLD A STEP KEY AND TURN K1 TO K4	hold a step key and turn knobs one to four
+TONE	tone
+FILTER ENV	filter envelope
+RESONANCE	resonance
+SUB	sub octave
+SPREAD	stereo spread

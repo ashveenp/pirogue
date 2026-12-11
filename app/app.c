@@ -26,7 +26,7 @@ static uint8_t set_dirty;                /* changed since the last save: SAVE is
 #define NPAT 16
 #define NSTEP 16
 #define NPRESET 4
-#define NSND 16                          /* a melodic track's parameters: 12 for the sound, 4 for the sends */
+#define NSND 20                          /* a melodic track's parameters: 16 for the sound (four pages), 4 for the sends */
 #define NG 17                            /* the global parameters */
 
 static const char *const TRK_NAME[NTRK] = {"KICK", "SNARE", "HATS", "PERC", "BASS", "CHORDS", "MELODY", "BROADCAST"};
@@ -61,10 +61,11 @@ typedef struct {
     par_t p[4];
 } page_t;
 
-static const page_t SOUND_PG[3] = {
+static const page_t SOUND_PG[4] = {
     {"EDIT", 4, {{"DETUNE", 0, 127, 1, 0}, {"CUTOFF", 0, 127, 1, 0}, {"WAVE", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
     {"ENV", 4, {{"ATTACK", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"SUSTAIN", 0, 127, 1, 0}, {"RELEASE", 0, 127, 1, 0}}},
-    {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 0, 0}, {"VIBRATO", 0, 127, 0, 0}}},
+    {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 1, 0}, {"VIBRATO", 0, 127, 1, 0}}},
+    {"TONE", 4, {{"FILTER ENV", 0, 127, 1, 0}, {"RESONANCE", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
 };
 static const page_t FX_PG[2] = {
     {"SENDS", 4, {{"CHORUS", 0, 127, 0, 0}, {"ECHO", 0, 127, 0, 0}, {"REVERB", 0, 127, 0, 0}, {"PAN", 0, 127, 0, 0}}},
@@ -81,20 +82,25 @@ static const page_t SCALE_PG[1] = {
 
 enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_SCALE, SC_ARP, NSC };
 static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "SCALE", "ARP"};
-static const uint8_t SCR_PAGES[NSC] = {1, 1, 3, 2, 3, 1, 1, 1, 1};
+static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 3, 1, 1, 1, 1};
 enum { G_TEMPO, G_SWING, G_AGE, G_DAGE, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 11, G_SCALE, G_FOLLOW, G_CHORD,
        G_ECHO, G_REVERB };
 
-/* the four analog presets every melodic track can load: DETUNE CUTOFF WAVE LEVEL, ATTACK DECAY SUSTAIN RELEASE,
- * DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, CHORUS ECHO REVERB PAN */
+/* the four analog presets every melodic track can load, in the order of the pages: DETUNE CUTOFF WAVE LEVEL, ATTACK
+ * DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, FILTER ENV RESONANCE SUB SPREAD, then the sends
+ * CHORUS ECHO REVERB PAN */
 static const struct {
     const char *name;
     uint8_t p[NSND];
 } PRESET[NPRESET] = {
-    {"TAPE KEYS", {30, 80, 40, 100, 14, 70, 60, 60, 40, 25, 0, 0, 30, 20, 40, 64}},
-    {"WARM PAD", {55, 56, 70, 100, 80, 90, 90, 95, 30, 45, 0, 0, 50, 30, 80, 64}},
-    {"SOFT BASS", {15, 40, 90, 110, 8, 60, 70, 40, 20, 10, 0, 0, 0, 0, 10, 64}},
-    {"DUST LEAD", {40, 95, 10, 90, 20, 50, 80, 70, 55, 35, 0, 0, 20, 45, 50, 64}},
+    /* a pluck: the filter snaps open on the note and closes again, like an electric piano that has been left out */
+    {"TAPE KEYS", {24, 36, 55, 100, 6, 60, 34, 52, 40, 30, 0, 0, 96, 30, 0, 55, 30, 20, 40, 64}},
+    /* slow in, slow out, wide: the filter opens over most of a second and the voices drift apart */
+    {"WARM PAD", {70, 40, 80, 100, 92, 100, 100, 100, 35, 55, 0, 18, 60, 18, 0, 110, 55, 30, 85, 64}},
+    /* round, with a sub octave under it and a little slide between notes */
+    {"SOFT BASS", {10, 30, 100, 110, 4, 48, 55, 36, 20, 10, 40, 0, 70, 40, 100, 0, 0, 0, 10, 64}},
+    /* thin and vocal: a resonant saw that glides and wobbles */
+    {"DUST LEAD", {38, 60, 0, 90, 20, 60, 75, 66, 60, 48, 70, 55, 40, 85, 20, 70, 20, 45, 50, 64}},
 };
 
 /* ----------------------------------------------------------------- state --- */
@@ -147,12 +153,13 @@ static void globals_init(void)
 #define NVOICE 4
 typedef struct {
     int32_t note;                        /* -1: free */
-    float vel, ph1, ph2, env, lp1, lp2, drift;
+    float vel, ph1, ph2, phs, env, lp1, lp2, drift, pitch, pan;
     uint8_t gate, stage;                 /* stage 0 attack, 1 decay and sustain */
     uint32_t age;
 } voice_t;
 static voice_t vc[NVOICE];
 static uint32_t vc_clock;
+static float last_pitch = 60.0f;             /* the note before, where a glide starts */
 static volatile int32_t voice_note = -1;     /* the note pressed last, -1 when it is released (shown) */
 static float gain_now;                       /* gain_now glides to MASTER: no step at a block's edge */
 static volatile uint8_t play_mt;             /* the melodic track whose sound the keys play (0..2) */
@@ -195,6 +202,7 @@ static void all_notes_off(void)
 static void voice_on(int32_t note, uint32_t vel)     /* audio interrupt */
 {
     uint32_t i, pick = 0, best = 0xFFFFFFFFu;
+    voice_t *vo;
     for (i = 0; i < NVOICE; i++)             /* a free voice, else the quietest released one, else the oldest */
         if (vc[i].note < 0) {
             pick = i;
@@ -210,11 +218,15 @@ static void voice_on(int32_t note, uint32_t vel)     /* audio interrupt */
             }
         }
     }
-    vc[pick].note = note;
-    vc[pick].vel = 0.15f + 0.85f * (float)vel / 127.0f;
-    vc[pick].gate = 1;
-    vc[pick].stage = 0;
-    vc[pick].age = ++vc_clock;
+    vo = &vc[pick];
+    vo->note = note;
+    vo->vel = 0.15f + 0.85f * (float)vel / 127.0f;
+    vo->gate = 1;
+    vo->stage = 0;
+    vo->age = ++vc_clock;
+    vo->pitch = snd[play_mt < 3u ? play_mt : 2u][10] ? last_pitch : (float)note;   /* PORTAMENTO: slide from the last note */
+    vo->pan = fm_sinf((float)note * 2.4f);   /* each note has its own place between left and right */
+    last_pitch = (float)note;
 }
 static void voice_off(int32_t note)                  /* audio interrupt */
 {
@@ -253,17 +265,35 @@ static float time_coef(uint32_t p)           /* one-pole step per sample for an 
     return 1.0f - fm_exp2f(-1.442695f / (t * 44100.0f));
 }
 
+/* The sound is made in chunks of 32 samples: pitch, filter and the shared wobble are worked out once a chunk, the
+ * oscillators and the filter run every sample. AGE does four things here: the voices drift further apart, the whole
+ * mix wobbles together (a slow "wow", like a tape that has been stretched, and a faster flutter), the filter
+ * darkens, and (milestone 5) the rest of the tape stage comes later. */
+#define CHUNK 32u
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    static float mix[APP_BLOCK];
-    uint32_t i, v;
+    static float mixl[APP_BLOCK], mixr[APP_BLOCK];
+    static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
+    float dcents[NVOICE];
+    uint32_t i, v, c;
     const uint8_t *sp = snd[play_mt < 3u ? play_mt : 2u];
     float gain = (float)master_q12 / 4096.0f * 8300000.0f;   /* MASTER, read once a block */
     float ka = time_coef(sp[4]), kd = time_coef(sp[5]), kr = time_coef(sp[7]), sus = (float)sp[6] / 127.0f;
-    float lvl = (float)sp[3] / 127.0f * 0.5f, w = (float)sp[2] / 127.0f, det = (float)sp[0] / 127.0f * 30.0f;
-    float agescale = (float)g[G_AGE] / 50.0f, ddepth = (float)sp[9] / 127.0f * 50.0f * agescale;
+    float lvl = (float)sp[3] / 127.0f * 0.7f, w = (float)sp[2] / 127.0f, det = (float)sp[0] / 127.0f * 30.0f;
+    float age = (float)g[G_AGE] / 100.0f;
     float drate = 0.0005f + (float)sp[8] / 127.0f * 0.02f;
-    uint32_t any = 0;
+    float dnorm = 0.6f / (0.577f * fm_sqrtf(drate / (2.0f - drate)));    /* the walk's own size cancelled: depth is the depth */
+    float ddepth = (float)sp[9] / 127.0f * 60.0f * (age * 2.0f);        /* cents: doubled at AGE 100, none at 0 */
+    float wow_c = 60.0f * fm_exp2f(1.6f * fm_log2f(age + 0.0001f));      /* cents, shared: age ^ 1.6 */
+    float flut_c = 10.0f * age * age;
+    float vib_c = (float)sp[11] / 127.0f * 40.0f;
+    float kres = (float)sp[13] / 127.0f * 2.2f, fenv = (float)sp[12] / 127.0f * 6.0f;
+    float sublvl = (float)sp[14] / 127.0f * 0.8f, spread = (float)sp[15] / 127.0f;
+    float cut = (float)sp[1] / 127.0f * 8.0f - age * 1.5f;               /* octaves above 60 Hz; AGE darkens */
+    float kp = sp[10] ? 1.0f - fm_exp2f(-1.442695f * (float)CHUNK / 44100.0f /
+                                        (0.002f * fm_exp2f((float)sp[10] / 127.0f * 9.0f))) : 1.0f;
+    float r_up = fm_exp2f(det / 2400.0f), r_dn = fm_exp2f(-det / 2400.0f);
+    float gcomp = 1.0f + kres * 0.6f;
     while (ev_r != ev_w) {                   /* the main loop's notes */
         nev_t e = evq[ev_r];
         ev_r = (uint8_t)((ev_r + 1u) & 31u);
@@ -277,66 +307,92 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
     midi_in();
     for (i = 0; i < n; i++)
-        mix[i] = 0.0f;
-    for (v = 0; v < NVOICE; v++) {
+        mixl[i] = mixr[i] = 0.0f;
+    for (v = 0; v < NVOICE; v++) {           /* each voice's drift: a random walk, one step a block */
         voice_t *vo = &vc[v];
-        float cents, inc1, inc2, fc, a, amp;
-        if (vo->note < 0)
-            continue;
-        any = 1;
-        rnd = rnd * 1664525u + 1013904223u;      /* the drift: a random walk, one step a block */
+        float d;
+        rnd = rnd * 1664525u + 1013904223u;
         vo->drift += (((float)(rnd >> 8) / 8388608.0f) - 1.0f - vo->drift) * drate;
-        cents = vo->drift * ddepth;
-        inc1 = 440.0f * fm_exp2f(((float)(vo->note - 69) * 100.0f + cents + det * 0.5f) / 1200.0f) / 44100.0f;
-        inc2 = 440.0f * fm_exp2f(((float)(vo->note - 69) * 100.0f + cents - det * 0.5f) / 1200.0f) / 44100.0f;
-        fc = 60.0f * fm_exp2f((float)sp[1] / 127.0f * 8.0f + (float)(vo->note - 60) / 24.0f);
-        if (fc > 18000.0f)
-            fc = 18000.0f;
-        a = 1.0f - fm_exp2f(-9.0636f * fc / 44100.0f);   /* 2 pi fc / fs, in base 2 */
-        amp = vo->vel * lvl;
-        for (i = 0; i < n; i++) {
-            float s1, s2, o;
-            if (vo->gate) {
-                if (vo->stage == 0) {
-                    vo->env += (1.3f - vo->env) * ka;
-                    if (vo->env >= 1.0f) {
-                        vo->env = 1.0f;
-                        vo->stage = 1;
+        d = vo->drift * dnorm;
+        dcents[v] = fm_clampf(d, -1.0f, 1.0f) * ddepth;
+    }
+    for (c = 0; c < n; c += CHUNK) {
+        float shared;
+        wow1 += 0.37f * (float)CHUNK / 44100.0f;
+        wow2 += 0.91f * (float)CHUNK / 44100.0f;
+        wow3 += 1.63f * (float)CHUNK / 44100.0f;
+        flut += 7.3f * (float)CHUNK / 44100.0f;
+        vib += 5.2f * (float)CHUNK / 44100.0f;
+        wow1 -= fm_floorf(wow1);
+        wow2 -= fm_floorf(wow2);
+        wow3 -= fm_floorf(wow3);
+        flut -= fm_floorf(flut);
+        vib -= fm_floorf(vib);
+        shared = wow_c * (0.5f * fm_sin_turns(wow1) + 0.3f * fm_sin_turns(wow2) + 0.2f * fm_sin_turns(wow3)) +
+                 flut_c * fm_sin_turns(flut) + vib_c * fm_sin_turns(vib);
+        for (v = 0; v < NVOICE; v++) {
+            voice_t *vo = &vc[v];
+            float inc, fc, a, amp, gl, gr, pp;
+            uint32_t j;
+            if (vo->note < 0)
+                continue;
+            vo->pitch += ((float)vo->note - vo->pitch) * kp;
+            inc = 440.0f * fm_exp2f(((vo->pitch - 69.0f) * 100.0f + dcents[v] + shared) / 1200.0f) / 44100.0f;
+            fc = 60.0f * fm_exp2f(cut + (float)(vo->note - 60) / 24.0f + vo->env * fenv);
+            if (fc > 7500.0f)                /* (the filter's resonance stays stable below this) */
+                fc = 7500.0f;
+            a = 1.0f - fm_exp2f(-9.0636f * fc / 44100.0f);   /* 2 pi fc / fs, in base 2 */
+            amp = vo->vel * lvl * gcomp;
+            pp = vo->pan * spread;
+            gl = 0.75f * (1.0f - 0.5f * pp);
+            gr = 0.75f * (1.0f + 0.5f * pp);
+            for (j = 0; j < CHUNK; j++) {
+                float s1, s2, o, x, y;
+                if (vo->gate) {
+                    if (vo->stage == 0) {
+                        vo->env += (1.3f - vo->env) * ka;
+                        if (vo->env >= 1.0f) {
+                            vo->env = 1.0f;
+                            vo->stage = 1;
+                        }
+                    } else {
+                        vo->env += (sus - vo->env) * kd;
                     }
                 } else {
-                    vo->env += (sus - vo->env) * kd;
+                    vo->env += (0.0f - vo->env) * kr;
                 }
-            } else {
-                vo->env += (0.0f - vo->env) * kr;
+                vo->ph1 += inc * r_up;
+                if (vo->ph1 >= 1.0f)
+                    vo->ph1 -= 1.0f;
+                vo->ph2 += inc * r_dn;
+                if (vo->ph2 >= 1.0f)
+                    vo->ph2 -= 1.0f;
+                vo->phs += inc * 0.5f;
+                if (vo->phs >= 1.0f)
+                    vo->phs -= 1.0f;
+                s1 = (2.0f * vo->ph1 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph1 - 0.5f) - 1.0f) * w;
+                s2 = (2.0f * vo->ph2 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph2 - 0.5f) - 1.0f) * w;
+                o = (s1 + s2) * 0.5f + fm_sin_turns(vo->phs) * sublvl;
+                x = o - kres * vo->lp2;
+                vo->lp1 += (x - vo->lp1) * a;
+                vo->lp2 += (vo->lp1 - vo->lp2) * a;
+                y = vo->lp2 * vo->env * amp;
+                mixl[c + j] += y * gl;
+                mixr[c + j] += y * gr;
             }
-            vo->ph1 += inc1;
-            if (vo->ph1 >= 1.0f)
-                vo->ph1 -= 1.0f;
-            vo->ph2 += inc2;
-            if (vo->ph2 >= 1.0f)
-                vo->ph2 -= 1.0f;
-            s1 = (2.0f * vo->ph1 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph1 - 0.5f) - 1.0f) * w;
-            s2 = (2.0f * vo->ph2 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph2 - 0.5f) - 1.0f) * w;
-            o = (s1 + s2) * 0.5f;
-            vo->lp1 += (o - vo->lp1) * a;
-            vo->lp2 += (vo->lp1 - vo->lp2) * a;
-            mix[i] += vo->lp2 * vo->env * amp;
-        }
-        vo->lp1 = fm_flush(vo->lp1);
-        vo->lp2 = fm_flush(vo->lp2);
-        vo->env = fm_flush(vo->env);
-        if (!vo->gate && vo->env < 0.0003f) {
-            vo->note = -1;
-            vo->env = 0.0f;
+            vo->lp1 = fm_flush(vo->lp1);
+            vo->lp2 = fm_flush(vo->lp2);
+            vo->env = fm_flush(vo->env);
+            if (!vo->gate && vo->env < 0.0003f) {
+                vo->note = -1;
+                vo->env = 0.0f;
+            }
         }
     }
-    (void)any;
     for (i = 0; i < n; i++) {
-        float s;
         gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
-        s = fm_tanhf(mix[i]) * gain_now;                         /* soft: four loud voices round off, not clip */
-        lr[2 * i] = (int32_t)s;
-        lr[2 * i + 1] = (int32_t)s;
+        lr[2 * i] = (int32_t)(fm_tanhf(mixl[i]) * gain_now);     /* soft: four loud voices round off, not clip */
+        lr[2 * i + 1] = (int32_t)(fm_tanhf(mixr[i]) * gain_now);
     }
 }
 
@@ -503,7 +559,7 @@ static uint8_t *par_ptr(int32_t scr, int32_t pg, int32_t i)
     case SC_SOUND:
         return &snd[ui.mtrk][pg * 4 + i];
     case SC_FX:
-        return pg == 0 ? &snd[ui.mtrk][12 + i] : &g[G_FX0 + i];
+        return pg == 0 ? &snd[ui.mtrk][16 + i] : &g[G_FX0 + i];
     case SC_GLO:
         return pg == 0 ? &g[i] : &g[G_TDRIFT + i];
     case SC_SCALE:
@@ -1164,9 +1220,9 @@ static void draw_params(void)
         }
     }
     for (i = 0; i < np; i++) {               /* the page tabs: SELECT */
-        int32_t x = 8 + (int32_t)i * 62;
-        cv_rect(x, 196, 58, 14, i == ui.page ? C_MUSTARD : C_PANEL);
-        text_c(x + 29, 198, &FONT_XS, pages_of(ui.scr)[i].name, i == ui.page ? C_BG : C_MUTE);
+        int32_t pitch = 224 / (int32_t)np, x = 8 + (int32_t)i * pitch;
+        cv_rect(x, 196, pitch - 4, 14, i == ui.page ? C_MUSTARD : C_PANEL);
+        text_c(x + (pitch - 4) / 2, 198, &FONT_XS, pages_of(ui.scr)[i].name, i == ui.page ? C_BG : C_MUTE);
     }
     if (np > 1)
         text_c(120, 218, &FONT_XS, "SELECT: PAGE    K1 TO K4: VALUES", C_MUTE);
@@ -1373,6 +1429,8 @@ int app_expect(const char *what, int *got)
         *got = g[G_REVERB];
     else if (!strcmp(what, "cutoff"))        /* the selected melodic track's sound */
         *got = snd[ui.mtrk][1];
+    else if (!strncmp(what, "snd", 3))       /* sndN: the selected melodic track's parameter N (page order) */
+        *got = snd[ui.mtrk][atoi(what + 3) % NSND];
     else if (!strcmp(what, "voices")) {      /* voices sounding */
         for (i = 0; i < NVOICE; i++)
             n += vc[i].note >= 0;
