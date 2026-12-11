@@ -147,16 +147,16 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | REC | arm live recording to the selected track | same |
 | SEQ | to STEP mode | to PLAY mode |
 | HOME | home screen | home screen |
-| EDIT | selected track's sound | step edit page for the held step |
-| ENV / LFO | envelope / drift and modulation of the selected track | same |
+| EDIT | the selected track's sound, first page (macros and level) | step edit page for the held step |
+| SEL | the TONE page of the selected track's sound (the second page) | same |
+| ENV / LFO | envelope / drift and modulation of the selected track (the third and fourth pages) | same |
 | FX | effect sends and effect settings | same |
-| SCL | scale and root; chord types on CHORDS | same |
 | ARP | arpeggiator on the selected melodic track | same |
-| GLO | global: tempo, swing, DRUM AGE; the four tape controls; timing drift, MIDI; CPU | same |
+| GLO | global: TIME (tempo, swing, DRUM AGE, timing drift), TAPE, SCALE (root, scale, follow, chord types), SYSTEM (MIDI, clock, cores, load) | same |
 | SAVE | save the project (confirm screen) | same |
 | SELECT | page / parameter group | same |
-| ALGORITHM | one row: EMBER (analog), then the FM shapes DEW, PEWTER, HAZE, RESIN, MOIRE | same |
-| PRESETS | preset of the selected track; on HOME: pattern | same |
+| ALGORITHM | the family: one row, EMBER (analog), then the FM shapes DEW, PEWTER, HAZE, RESIN, MOIRE; a track returns to the preset it last used in that family | same |
+| PRESETS | the five presets of the current family; on HOME: pattern | same |
 | KNOB 1..4 | the current page's parameters (HOME has no knobs; tempo and swing are on GLO, sends on FX) | per-step values while a step is held |
 | MASTER | volume (platform) | same |
 
@@ -170,9 +170,10 @@ All 240 × 240, dark background, a faded 70s palette (warm browns, mustard, dust
   with the playhead. Nothing else: no knobs on HOME.
 - **STEP:** the selected track's 16 steps large, with note or chord labels and probability shown as dimming; the
   held step's values when editing.
-- **TRACK SOUND (EDIT / ENV / LFO):** the parameter pages of the selected track, four values per page.
+- **TRACK SOUND (EDIT / SEL / ENV / LFO):** four pages in the order of the buttons (EDIT, TONE, ENV, LFO), four knobs each, and above them a selector bar: family (ALGORITHM) with arrows, preset (PRESETS) and five dots for its place among the five.
 - **FX:** sends and the settings of tape, chorus, echo, reverb, drum crunch.
-- **GLO:** tempo, swing, DRUM AGE; the TAPE page (wow, flutter, filter, sat); timing drift, MIDI channel and clock settings; CPU.
+- **GLO:** four pages: TIME, TAPE (wow, flutter, filter, sat), SCALE, SYSTEM (MIDI channel, clock, cores, and the render load).
+- **Design principle:** never more than four pages on a screen, and pages follow the order of the buttons that open them.
 - **SONG:** the pattern chain, editable.
 - **SAVE / LOAD:** project slots.
 - **CPU:** the measured render load, reachable from GLO, for development.

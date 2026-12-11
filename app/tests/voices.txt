@@ -9,7 +9,7 @@ turn SELECT 1
 wait 30
 expect page 3
 expect cores 2
-turn K1 1
+turn K3 1
 wait 30
 expect cores 2
 tap HOME
@@ -87,13 +87,16 @@ expect res1 4
 tap PLAY
 wait 8000
 expect voices 0
-# Part 3: the FM engine, on the BASS track (selected): ROUND BASS is FM preset 7, in the shape RESIN (position 4 of the ALGO row), the keys play it
+# Part 3: the families and presets, on the BASS track (selected). ALGO is the family (EMBER, DEW, PEWTER, HAZE, RESIN, MOIRE),
+# PRESET steps through the five presets of the current family only. ROUND BASS is preset 20, the first of RESIN.
 tap EDIT
 wait 30
-turn PRESET 5
+expect eng 0
+expect preset 2
+turn ALGO 4
 wait 30
 expect eng 1
-expect preset 7
+expect preset 20
 expect shape 4
 expect snd0 52
 expect snd2 36
@@ -110,121 +113,372 @@ expect voices 0
 turn K2 3
 wait 30
 expect snd1 12
-# ALGO is one row: EMBER (the analog engine), DEW, PEWTER, HAZE, RESIN, MOIRE. Up is the next shape, and it stops at MOIRE
+# PRESET stays inside the family and stops at both ends
+turn PRESET 1
+wait 30
+expect preset 21
+turn PRESET 9
+wait 30
+expect preset 24
+expect shape 4
+turn PRESET -9
+wait 30
+expect preset 20
+# a family remembers the preset it was left on: PRESET 2 in RESIN, away to MOIRE and back
+turn PRESET 2
 turn ALGO 1
 wait 30
 expect shape 5
-expect eng 1
-turn ALGO 1
-wait 30
-expect shape 5
-# down to DEW, then below it is back to the last analog preset it passed (PRESET 5 went 3, 4, 5, 6, 7: DUST LEAD)
-turn ALGO -4
-wait 30
-expect shape 1
-expect eng 1
+expect preset 25
 turn ALGO -1
 wait 30
-expect eng 0
+expect shape 4
+expect preset 22
+turn PRESET -2
+# ALGO is one row and stops at both ends; below DEW is EMBER, which brings back the analog preset it left
+turn ALGO 1
+turn ALGO 1
+wait 30
+expect shape 5
+turn ALGO -5
+wait 30
 expect shape 0
+expect eng 0
+expect preset 2
+turn ALGO -1
+wait 30
+expect shape 0
+# every one of the 30 presets sounds, and none clips: each family from its first preset to its fifth, a held note each
+
+turn ALGO -5
+wait 30
+expect shape 0
+turn PRESET -4
+wait 30
+expect preset 0
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 1
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 2
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
 expect preset 3
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 4
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
 turn ALGO 1
 wait 30
-expect eng 1
+expect shape 1
+turn PRESET -4
+wait 30
+expect preset 5
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 6
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
 expect preset 7
-expect shape 4
-# every shape makes sound, and none clips: DEW, PEWTER, HAZE, RESIN, MOIRE, each a held note (the preset's macros stay)
-turn ALGO -3
-wait 30
-expect shape 1
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
+wait 200
+turn PRESET 1
+wait 30
+expect preset 8
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 9
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
 turn ALGO 1
 wait 30
 expect shape 2
+turn PRESET -4
+wait 30
+expect preset 10
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
+wait 200
+turn PRESET 1
+wait 30
+expect preset 11
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 12
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 13
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 14
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
 turn ALGO 1
 wait 30
 expect shape 3
+turn PRESET -4
+wait 30
+expect preset 15
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
+wait 200
+turn PRESET 1
+wait 30
+expect preset 16
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 17
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 18
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 19
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
 turn ALGO 1
 wait 30
 expect shape 4
+turn PRESET -4
+wait 30
+expect preset 20
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
+wait 200
+turn PRESET 1
+wait 30
+expect preset 21
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 22
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 23
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+expect preset 24
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
 turn ALGO 1
 wait 30
 expect shape 5
+turn PRESET -4
+wait 30
+expect preset 25
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
-# every FM preset (4 to 9) is in its own shape and sounds
-turn PRESET -10
+wait 200
+turn PRESET 1
 wait 30
-turn PRESET 4
-wait 30
-expect shape 1
+expect preset 26
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
+wait 200
 turn PRESET 1
 wait 30
-expect shape 1
-turn PRESET 1
-wait 30
-expect shape 2
-turn PRESET 1
-wait 30
-expect shape 4
-turn PRESET 1
-wait 30
-expect shape 3
+expect preset 27
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
+wait 200
 turn PRESET 1
 wait 30
-expect shape 5
+expect preset 28
 peakreset
 key 12 down
-wait 250
-expect peak_db_min -34
+wait 700
+expect peak_db_min -36
 expect peak_db_max -1
 key 12 up
-wait 150
-wait 9000
+wait 200
+turn PRESET 1
+wait 30
+expect preset 29
+peakreset
+key 12 down
+wait 700
+expect peak_db_min -36
+expect peak_db_max -1
+key 12 up
+wait 200
+turn PRESET 1
+wait 30
+wait 12000
 expect voices 0

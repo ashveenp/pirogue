@@ -50,7 +50,7 @@ shot screen-env.png
 tap LFO
 wait 1500
 shot screen-lfo.png
-turn SELECT 1
+tap SEL
 wait 1500
 shot screen-tone.png
 tap FX
@@ -59,7 +59,7 @@ shot screen-fx.png
 tap GLO
 wait 1500
 shot screen-glo.png
-tap SEL
+turn SELECT 2
 wait 1500
 shot screen-scale.png
 tap ARP
@@ -79,11 +79,11 @@ shot screen-tape.png
 turn SELECT 2
 wait 1500
 shot screen-cpu.png
-# the FM sound pages (MELODY on an FM preset): EDIT, and TONE
+# the FM sound pages (MELODY in the PEWTER family): EDIT, and TONE (the SEL button)
 tap EDIT
-turn PRESET 6
+turn ALGO 2
 wait 1500
 shot screen-fm.png
-turn SELECT 3
+tap SEL
 wait 1500
 shot screen-fm-tone.png

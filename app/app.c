@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.6"
+#define APP_REV "M3.7"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -48,7 +48,7 @@ static uint8_t set_dirty;                /* changed since the last save: SAVE is
 #define NTRK 8
 #define NPAT 16
 #define NSTEP 16
-#define NPRESET 10                       /* 0..3 EMBER (analog), 4..9 FM */
+#define NPRESET 30                       /* 6 families of 5: EMBER (analog) 0..4, DEW 5..9, PEWTER 10..14, HAZE 15..19, RESIN 20..24, MOIRE 25..29 */
 #define NSND 20                          /* a melodic track's parameters: 16 for the sound (four pages), 4 for the sends */
 #define NG 19                            /* the global parameters */
 
@@ -86,18 +86,18 @@ typedef struct {
 
 static const page_t SOUND_PG[4] = {
     {"EDIT", 4, {{"DETUNE", 0, 127, 1, 0}, {"CUTOFF", 0, 127, 1, 0}, {"WAVE", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
+    {"TONE", 4, {{"FILTER ENV", 0, 127, 1, 0}, {"RESONANCE", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
     {"ENV", 4, {{"ATTACK", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"SUSTAIN", 0, 127, 1, 0}, {"RELEASE", 0, 127, 1, 0}}},
     {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 1, 0}, {"VIBRATO", 0, 127, 1, 0}}},
-    {"TONE", 4, {{"FILTER ENV", 0, 127, 1, 0}, {"RESONANCE", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
 };
-/* the same four pages for an FM track: the first page is the sound's two macros, its feedback and the level, the second
- * is the amp envelope (as in analog), the third the same drift and glide, the fourth the modulators' decay, the dark
- * filter, a sub octave and the stereo spread */
+/* the same four pages for an FM track, in the order of the buttons (EDIT, SEL, ENV, LFO): the sound's two macros, its feedback and the
+ * level; TONE: the modulators' decay, the dark filter, a sub octave and the stereo spread; the amp envelope (as in analog);
+ * the same drift and glide */
 static const page_t SOUND_PG_FM[4] = {
     {"EDIT", 4, {{"BRIGHTNESS", 0, 127, 1, 0}, {"METAL", 0, 127, 1, 0}, {"FEEDBACK", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
+    {"TONE", 4, {{"MOD DECAY", 0, 127, 1, 0}, {"DARK", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
     {"ENV", 4, {{"ATTACK", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"SUSTAIN", 0, 127, 1, 0}, {"RELEASE", 0, 127, 1, 0}}},
     {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 1, 0}, {"VIBRATO", 0, 127, 1, 0}}},
-    {"TONE", 4, {{"MOD DECAY", 0, 127, 1, 0}, {"DARK", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
 };
 static const page_t DRUM_PG[1] = {
     {"DRUM", 4, {{"TUNE", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"TONE", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
@@ -106,29 +106,26 @@ static const page_t FX_PG[2] = {
     {"SENDS", 4, {{"CHORUS", 0, 127, 0, 0}, {"ECHO", 0, 127, 0, 0}, {"REVERB", 0, 127, 0, 0}, {"PAN", 0, 127, 0, 0}}},
     {"SETTINGS", 4, {{"DRUM CRUNCH", 0, 127, 0, 0}, {"CHORUS RATE", 0, 127, 0, 0}, {"ECHO TIME", 0, 127, 0, 0}, {"REVERB SIZE", 0, 127, 0, 0}}},
 };
-static const page_t GLO_PG[4] = {
-    {"TIME", 3, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}}},
+static const page_t GLO_PG[4] = {            /* never more than four pages on a screen */
+    {"TIME", 4, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}, {"TIMING DRIFT", 0, 100, 1, 0}}},
     {"TAPE", 4, {{"WOW", 0, 100, 1, 0}, {"FLUTTER", 0, 100, 1, 0}, {"FILTER", 0, 100, 1, 0}, {"SAT", 0, 100, 1, 0}}},
-    {"MORE", 3, {{"TIMING DRIFT", 0, 100, 1, 0}, {"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}}},
-    {"CPU", 1, {{"CORES", 1, 2, 1, 0}}},
-};
-static const page_t SCALE_PG[1] = {
     {"SCALE", 4, {{"ROOT", 0, 11, 0, ROOT_NAME}, {"SCALE", 0, 7, 0, SCALE_NAME}, {"FOLLOW", 0, 1, 0, ONOFF_NAME}, {"CHORD", 0, 7, 0, CHORD_NAME}}},
+    {"SYSTEM", 3, {{"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}, {"CORES", 1, 2, 1, 0}}},
 };
 
-enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_SCALE, SC_ARP, NSC };
-static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "SCALE", "ARP"};
-static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 4, 1, 1, 1, 1};
+enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_ARP, NSC };
+static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "ARP"};
+static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 4, 1, 1, 1};
 enum { G_TEMPO, G_SWING, G_DAGE, G_WOW, G_FLUT, G_FILT, G_SAT, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 14, G_SCALE,
        G_FOLLOW, G_CHORD, G_CORES };
 
-/* the four analog presets every melodic track can load, in the order of the pages: DETUNE CUTOFF WAVE LEVEL, ATTACK
- * DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, FILTER ENV RESONANCE SUB SPREAD, then the sends
- * CHORUS ECHO REVERB PAN */
+/* every melodic track's sounds: six families (the ALGO knob) of five presets (the PRESET knob) */
 static const struct {
     const char *name;
     uint8_t p[NSND];
 } PRESET[NPRESET] = {
+    /* EMBER, the analog engine: DETUNE CUTOFF WAVE LEVEL, ATTACK DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO,
+     * FILTER ENV RESONANCE SUB SPREAD, then the sends CHORUS ECHO REVERB PAN (presets 0..4) */
     /* a pluck: the filter snaps open on the note and closes again, like an electric piano that has been left out */
     {"TAPE KEYS", {24, 36, 55, 100, 6, 60, 34, 52, 40, 30, 0, 0, 96, 30, 0, 55, 30, 20, 40, 64}},
     /* slow in, slow out, wide: the filter opens over most of a second and the voices drift apart */
@@ -137,20 +134,61 @@ static const struct {
     {"SOFT BASS", {10, 30, 100, 110, 4, 48, 55, 36, 20, 10, 40, 0, 70, 40, 100, 0, 0, 0, 10, 64}},
     /* thin and vocal: a resonant saw that glides and wobbles */
     {"DUST LEAD", {38, 60, 0, 90, 20, 60, 75, 66, 60, 48, 70, 55, 40, 85, 20, 70, 20, 45, 50, 64}},
-    /* the FM ones (preset 4 and up): BRIGHTNESS METAL FEEDBACK LEVEL, ATTACK DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH
-     * PORTAMENTO VIBRATO, MOD DECAY DARK SUB SPREAD, then the sends. The operators are in FMO below. */
+    /* a dull, slow pulse-wave pad that sits well on open fourths and fifths */
+    {"HOLLOW FIFTHS", {30, 38, 110, 96, 70, 90, 110, 110, 30, 40, 0, 12, 40, 20, 0, 100, 50, 20, 70, 64}},
+    /* the FM families, five presets each (5..9 DEW, 10..14 PEWTER, 15..19 HAZE, 20..24 RESIN, 25..29 MOIRE): BRIGHTNESS METAL
+     * FEEDBACK LEVEL, ATTACK DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, MOD DECAY DARK SUB SPREAD, then the sends.
+     * The operators are in FMO below. */
     /* a tin music box heard through a wall: quick, glassy, a little out of tune with itself */
     {"MUSIC BOX", {64, 28, 0, 100, 0, 70, 127, 96, 40, 32, 0, 0, 64, 80, 0, 80, 30, 40, 30, 64}},
     /* a tired electric piano: a soft body and a short, dull tine on top */
     {"LOFT EP", {60, 0, 0, 100, 1, 60, 110, 70, 50, 50, 0, 10, 64, 70, 0, 60, 40, 30, 25, 64}},
+    /* a dry little plink, like a kalimba wound up and let go: short, a touch of clink on top */
+    {"WIND-UP", {60, 18, 0, 104, 0, 60, 127, 60, 30, 24, 0, 0, 50, 90, 0, 60, 20, 30, 25, 64}},
+    /* soft vibes on a slow motor: long gentle tines with a slow wobble */
+    {"PORCH LIGHT", {52, 6, 0, 100, 4, 90, 127, 100, 50, 30, 0, 40, 70, 70, 0, 80, 40, 30, 40, 64}},
+    /* a glassy celeste with a slightly sour edge: high, thin, rings a while */
+    {"SUNDAY SCHOOL", {70, 40, 0, 96, 0, 80, 127, 104, 45, 36, 0, 6, 60, 110, 0, 100, 60, 30, 45, 64}},
     /* a school bell rung once, a long time ago: inharmonic, slow to die */
     {"SCHOOL BELL", {56, 62, 0, 96, 0, 70, 127, 112, 36, 40, 0, 6, 64, 74, 0, 70, 20, 50, 40, 64}},
-    /* round and low, with a sub octave and a little slide */
-    {"ROUND BASS", {52, 0, 36, 108, 3, 60, 120, 52, 20, 14, 38, 0, 64, 46, 40, 0, 0, 0, 10, 64}},
+    /* a short, dull clang: a spoon on a tin can */
+    {"TIN CAN", {50, 55, 0, 100, 0, 70, 127, 70, 40, 28, 0, 0, 50, 70, 0, 70, 20, 30, 25, 64}},
+    /* a muted knock, low and hollow, as if from the next room */
+    {"RADIATOR", {36, 40, 0, 100, 0, 70, 127, 60, 35, 26, 0, 0, 50, 40, 40, 60, 10, 20, 20, 64}},
+    /* a bell heard through fog: very long, dark and quiet */
+    {"FOG BELL", {36, 62, 0, 100, 20, 100, 127, 120, 30, 30, 0, 0, 70, 66, 0, 90, 40, 40, 80, 64}},
+    /* a bright, clanging bell with a beat in it */
+    {"LEVEL CROSSING", {58, 20, 0, 96, 0, 70, 127, 100, 45, 36, 0, 0, 60, 110, 0, 70, 30, 40, 40, 64}},
     /* a choir of sines heard from an attic: slow in, smeared, drifting */
     {"ATTIC CHOIR", {44, 0, 0, 100, 70, 80, 118, 100, 30, 40, 0, 14, 64, 70, 0, 100, 60, 20, 80, 64}},
+    /* a thin, steady drone of sines, like a pilot light that never goes out */
+    {"PILOT LIGHT", {20, 0, 0, 100, 40, 90, 127, 80, 20, 20, 0, 0, 64, 90, 0, 60, 30, 20, 60, 64}},
+    /* a pale, breathy organ, made for sus chords */
+    {"HYMN BOOK", {30, 0, 0, 100, 20, 80, 127, 70, 30, 24, 0, 20, 64, 80, 0, 50, 40, 30, 50, 64}},
+    /* brighter and shimmering: a glass harmonica left out in the rain */
+    {"WET GLASS", {60, 0, 0, 96, 30, 80, 127, 100, 35, 30, 0, 30, 64, 120, 0, 90, 60, 30, 70, 64}},
+    /* a pad that drifts and wobbles like a worn tape: heavy, slow, unsteady */
+    {"SLOW VHS", {36, 0, 0, 100, 80, 80, 118, 110, 80, 100, 0, 70, 64, 60, 0, 110, 70, 20, 85, 64}},
+    /* round and low, with a sub octave and a little slide */
+    {"ROUND BASS", {52, 0, 36, 108, 3, 60, 120, 52, 20, 14, 38, 0, 64, 46, 40, 0, 0, 0, 10, 64}},
+    /* very low and thick, slow to speak, with a slow slide */
+    {"TAR", {56, 0, 50, 108, 40, 90, 127, 80, 20, 14, 30, 0, 64, 50, 30, 0, 0, 0, 10, 64}},
+    /* a reedy, buzzy lead, a fly trapped in a lampshade */
+    {"FLY IN THE LAMP", {56, 0, 60, 100, 6, 90, 127, 70, 35, 30, 40, 50, 64, 88, 0, 30, 30, 30, 40, 64}},
+    /* a soft, round lead that glides: a candle rather than a flame */
+    {"WAX LEAD", {40, 0, 20, 104, 20, 90, 127, 80, 40, 40, 70, 40, 64, 90, 0, 50, 30, 40, 35, 64}},
+    /* a short, percussive bass pluck, like a pipe knocked in the wall */
+    {"KNOCKING PIPE", {62, 0, 30, 110, 0, 60, 127, 60, 20, 12, 0, 0, 50, 80, 0, 0, 0, 0, 10, 64}},
     /* two radios a hair off the same station: a pair of voices that beat against each other */
     {"TWO RADIOS", {50, 6, 0, 96, 30, 80, 110, 90, 40, 36, 0, 10, 64, 70, 0, 90, 40, 35, 55, 64}},
+    /* two voices drifting apart and together about once every two seconds */
+    {"SLOW TIDE", {44, 0, 0, 96, 60, 90, 118, 110, 30, 30, 0, 10, 64, 70, 0, 90, 50, 30, 60, 64}},
+    /* a faster, lighter beat, four a second: a voice and its blurry twin */
+    {"DOUBLE VISION", {44, 0, 0, 96, 10, 70, 118, 80, 35, 30, 0, 10, 64, 90, 0, 80, 70, 30, 45, 64}},
+    /* a thin, nasal pair of voices, a little out of tune */
+    {"REED PAIR", {76, 0, 0, 100, 6, 80, 127, 70, 35, 30, 0, 20, 64, 100, 0, 40, 30, 30, 40, 64}},
+    /* wide, slow and unsteady: a pad that rocks */
+    {"SEASICK PAD", {36, 0, 0, 96, 90, 80, 118, 110, 60, 90, 0, 60, 64, 70, 0, 120, 60, 25, 75, 64}},
 };
 
 /* Six-operator FM, my own: an operator is a sine wave; the ones that are not carriers (the sounding ones) bend the phase of
@@ -181,32 +219,68 @@ static const fmalg_t FMALG[16] = {
 };
 typedef struct {
     uint8_t alg;                         /* the wiring and which operator feeds back: wiring * 2 + 0 or 1 */
-    uint8_t shape;                       /* DEW, PEWTER, HAZE, RESIN or MOIRE: 0..4 */
     uint16_t ratio[6];                   /* frequency against the note, in 1/256 */
     uint8_t lev[6];                      /* 0..127 */
     uint8_t dec[6];                      /* how long the operator rings, 0..127, like an envelope time (126 and up: it holds) */
 } fmo_t;
 #define R(x) ((uint16_t)((x) * 256.0f + 0.5f))
-static const fmo_t FMO[6] = {                /* the operators of FM presets 4..9 (the first preset of each shape is that shape's own sound) */
-    /* MUSIC BOX (DEW): three pairs, the carriers at 1, 3 and 5 times the note, each bent by a faster-dying partner */
-    {6, 0, {R(1.0), R(4.0), R(3.0), R(7.0), R(5.0), R(9.0)}, {110, 62, 48, 44, 22, 30}, {88, 60, 78, 50, 66, 40}},
-    /* LOFT EP (DEW): a body pair, and a pair with a tine at 14 times that dies in a few hundredths of a second */
-    {6, 0, {R(1.0), R(1.0), R(1.002), R(14.0), R(1.0), R(1.0)}, {110, 48, 52, 36, 0, 0}, {104, 78, 100, 40, 0, 0}},
-    /* SCHOOL BELL (PEWTER): one carrier at the foot of a tall stack of inharmonic partners, each dying sooner than the one below */
-    {0, 1, {R(1.0), R(1.83), R(3.1), R(0.95), R(2.4), R(0.5)}, {105, 62, 34, 28, 20, 14}, {108, 96, 80, 82, 60, 50}},
-    /* ROUND BASS (RESIN): one carrier, bent by five partners (the second feeds back on itself); the partners die first, so the tone goes from buzzy to round */
-    {23, 3, {R(1.0), R(1.0), R(2.0), R(1.004), R(3.0), R(0.5)}, {118, 58, 34, 30, 16, 22}, {100, 62, 50, 70, 40, 30}},
-    /* ATTIC CHOIR (HAZE): five sines (slightly out of tune with the harmonics) smeared by one slow bender that is nearly, but not quite, the note */
-    {16, 2, {R(1.0), R(2.004), R(3.0), R(4.006), R(6.0), R(0.4985)}, {100, 62, 44, 30, 18, 46}, {127, 127, 127, 127, 127, 110}},
-    /* TWO RADIOS (MOIRE): two carriers a hair apart, bent by the same two partners, with a quiet octave under */
-    {30, 4, {R(1.0), R(1.0045), R(2.0), R(3.0), R(0.5), R(1.5)}, {100, 100, 44, 26, 34, 18}, {118, 118, 84, 60, 110, 90}},
+static const fmo_t FMO[25] = {                /* the operators of FM presets 5..29, in order */
+    /* MUSIC BOX (DEW) */
+    {6, {R(1.0), R(4.0), R(3.0), R(7.0), R(5.0), R(9.0)}, {110, 62, 48, 44, 22, 30}, {88, 60, 78, 50, 66, 40}},
+    /* LOFT EP (DEW) */
+    {6, {R(1.0), R(1.0), R(1.002), R(14.0), R(1.0), R(1.0)}, {110, 48, 52, 36, 0, 0}, {104, 78, 100, 40, 0, 0}},
+    /* WIND-UP (DEW) */
+    {6, {R(1.0), R(5.0), R(2.0), R(6.0), R(3.0), R(8.0)}, {112, 40, 40, 30, 22, 20}, {64, 36, 56, 30, 46, 26}},
+    /* PORCH LIGHT (DEW) */
+    {6, {R(1.0), R(3.0), R(4.0), R(10.0), R(1.0), R(1.0)}, {110, 34, 40, 20, 0, 0}, {112, 84, 96, 60, 0, 0}},
+    /* SUNDAY SCHOOL (DEW) */
+    {6, {R(1.0), R(7.0), R(4.0), R(9.0), R(6.0), R(13.0)}, {96, 50, 46, 40, 34, 30}, {96, 60, 84, 52, 76, 48}},
+    /* SCHOOL BELL (PEWTER) */
+    {0, {R(1.0), R(1.83), R(3.1), R(0.95), R(2.4), R(0.5)}, {105, 62, 34, 28, 20, 14}, {108, 96, 80, 82, 60, 50}},
+    /* TIN CAN (PEWTER) */
+    {0, {R(1.0), R(2.9), R(4.1), R(1.7), R(3.3), R(0.7)}, {104, 56, 40, 36, 24, 16}, {60, 52, 44, 40, 34, 28}},
+    /* RADIATOR (PEWTER) */
+    {0, {R(0.5), R(1.4), R(2.2), R(0.9), R(1.6), R(3.1)}, {110, 44, 30, 26, 18, 14}, {70, 56, 50, 44, 36, 30}},
+    /* FOG BELL (PEWTER) */
+    {0, {R(1.0), R(1.83), R(3.1), R(0.95), R(2.4), R(0.5)}, {100, 40, 24, 20, 12, 10}, {127, 112, 100, 100, 84, 70}},
+    /* LEVEL CROSSING (PEWTER) */
+    {0, {R(1.0), R(2.2), R(5.6), R(2.21), R(3.0), R(4.3)}, {108, 66, 40, 50, 26, 20}, {112, 100, 90, 96, 70, 60}},
+    /* ATTIC CHOIR (HAZE) */
+    {16, {R(1.0), R(2.004), R(3.0), R(4.006), R(6.0), R(0.4985)}, {100, 62, 44, 30, 18, 46}, {127, 127, 127, 127, 127, 110}},
+    /* PILOT LIGHT (HAZE) */
+    {16, {R(1.0), R(2.0), R(3.0), R(4.0), R(5.0), R(0.5)}, {100, 30, 22, 10, 6, 14}, {127, 127, 127, 127, 127, 110}},
+    /* HYMN BOOK (HAZE) */
+    {16, {R(1.0), R(2.0), R(3.0), R(4.0), R(6.0), R(5.0)}, {100, 80, 60, 50, 30, 24}, {127, 127, 127, 127, 127, 127}},
+    /* WET GLASS (HAZE) */
+    {16, {R(1.0), R(2.0), R(3.0), R(5.0), R(7.0), R(1.7)}, {90, 70, 60, 50, 40, 60}, {127, 127, 127, 127, 127, 110}},
+    /* SLOW VHS (HAZE) */
+    {16, {R(1.0), R(2.004), R(3.0), R(4.01), R(6.0), R(0.4985)}, {100, 62, 44, 30, 18, 46}, {127, 127, 127, 127, 127, 110}},
+    /* ROUND BASS (RESIN) */
+    {23, {R(1.0), R(1.0), R(2.0), R(1.004), R(3.0), R(0.5)}, {118, 58, 34, 30, 16, 22}, {100, 62, 50, 70, 40, 30}},
+    /* TAR (RESIN) */
+    {23, {R(0.5), R(1.0), R(1.5), R(2.0), R(2.5), R(0.75)}, {118, 70, 40, 36, 20, 26}, {110, 90, 70, 90, 50, 40}},
+    /* FLY IN THE LAMP (RESIN) */
+    {23, {R(1.0), R(2.0), R(3.0), R(4.0), R(5.0), R(6.0)}, {112, 80, 50, 44, 30, 30}, {120, 110, 100, 100, 90, 80}},
+    /* WAX LEAD (RESIN) */
+    {23, {R(1.0), R(1.0), R(2.0), R(1.003), R(0.5), R(3.0)}, {114, 40, 26, 20, 12, 14}, {120, 90, 80, 80, 60, 60}},
+    /* KNOCKING PIPE (RESIN) */
+    {23, {R(1.0), R(1.0), R(2.0), R(3.99), R(1.5), R(0.5)}, {118, 70, 50, 40, 26, 24}, {66, 40, 36, 30, 28, 26}},
+    /* TWO RADIOS (MOIRE) */
+    {30, {R(1.0), R(1.0045), R(2.0), R(3.0), R(0.5), R(1.5)}, {100, 100, 44, 26, 34, 18}, {118, 118, 84, 60, 110, 90}},
+    /* SLOW TIDE (MOIRE) */
+    {30, {R(1.0), R(1.0013), R(2.0), R(3.0), R(0.5), R(1.5)}, {100, 100, 44, 26, 34, 18}, {118, 118, 84, 60, 110, 90}},
+    /* DOUBLE VISION (MOIRE) */
+    {30, {R(1.0), R(1.0115), R(2.0), R(3.0), R(0.5), R(1.5)}, {100, 100, 30, 20, 24, 12}, {118, 118, 84, 60, 110, 90}},
+    /* REED PAIR (MOIRE) */
+    {30, {R(1.0), R(1.004), R(3.0), R(5.0), R(0.5), R(1.5)}, {100, 100, 60, 50, 20, 10}, {118, 118, 100, 80, 110, 90}},
+    /* SEASICK PAD (MOIRE) */
+    {30, {R(1.0), R(1.006), R(2.0), R(3.0), R(0.5), R(1.5)}, {100, 100, 44, 26, 34, 18}, {118, 118, 84, 60, 110, 90}},
 };
-/* the ALGO knob: EMBER (the analog engine), then the five FM shapes. Position 0 is EMBER; position n is shape n - 1. */
-static const char *const SHAPE_NAME[6] = {"EMBER", "DEW", "PEWTER", "HAZE", "RESIN", "MOIRE"};
-static const uint8_t SHAPE_PRE[5] = {4, 6, 8, 7, 9};   /* the preset whose operators are each shape's own sound */
+/* the ALGO knob: one row of six families */
+static const char *const FAMILY_NAME[6] = {"EMBER", "DEW", "PEWTER", "HAZE", "RESIN", "MOIRE"};
 static fmo_t fmo[3];                     /* each melodic track's operators (loaded with an FM preset, or with a shape) */
 static uint8_t eng[3];                   /* each melodic track's engine: 0 analog, 1 FM */
-static uint8_t last_pre[2][3] = {{0, 1, 2}, {4, 4, 4}};   /* the last analog and FM preset of each track: the ALGO knob goes back to them */
+static uint8_t last_pre[3][6] = {{0, 5, 10, 15, 20, 25}, {0, 5, 10, 15, 20, 25}, {0, 5, 10, 15, 20, 25}};   /* each track's last preset in each family: the ALGO knob goes back to it */
 
 /* ----------------------------------------------------------------- state --- */
 typedef struct {
@@ -224,19 +298,12 @@ static void preset_load(int32_t mt, int32_t p)
 {
     uint32_t i;
     pre[mt] = (uint8_t)p;
-    eng[mt] = (uint8_t)(p >= 4);
-    last_pre[eng[mt]][mt] = (uint8_t)p;
-    if (p >= 4)
-        fmo[mt] = FMO[p - 4];
+    eng[mt] = (uint8_t)(p >= 5);
+    last_pre[mt][p / 5] = (uint8_t)p;
+    if (p >= 5)
+        fmo[mt] = FMO[p - 5];
     for (i = 0; i < NSND; i++)
         snd[mt][i] = PRESET[p].p[i];
-}
-
-/* move an FM track to another shape: the preset's own operators if it is of that shape, else the shape's own sound
- * (the preset's macros, drift, envelope and so on stay) */
-static void shape_set(int32_t mt, int32_t sh)
-{
-    fmo[mt] = FMO[(FMO[pre[mt] - 4].shape == sh ? pre[mt] : SHAPE_PRE[sh]) - 4];
 }
 
 static void steps_init(void)
@@ -1391,23 +1458,20 @@ static const page_t *pages_of(int32_t scr)
         return FX_PG;
     case SC_GLO:
         return GLO_PG;
-    case SC_SCALE:
-        return SCALE_PG;
     default:
         return 0;
     }
 }
+static const uint8_t SND_BLK[4] = {0, 3, 1, 2};
 static uint8_t *par_ptr(int32_t scr, int32_t pg, int32_t i)
 {
     switch (scr) {
     case SC_SOUND:
-        return ui.trk < 4 ? &drum[ui.trk][i] : &snd[ui.mtrk][pg * 4 + i];
+        return ui.trk < 4 ? &drum[ui.trk][i] : &snd[ui.mtrk][SND_BLK[pg] * 4 + i];   /* pages EDIT, TONE, ENV, LFO are blocks 0, 3, 1, 2 of the sound */
     case SC_FX:
         return pg == 0 ? &snd[ui.mtrk][16 + i] : &g[G_FX0 + i];
     case SC_GLO:
-        return pg == 0 ? &g[G_TEMPO + i] : pg == 1 ? &g[G_WOW + i] : pg == 2 ? &g[G_TDRIFT + i] : &g[G_CORES];
-    case SC_SCALE:
-        return &g[G_ROOT + i];
+        return pg == 0 ? (i < 3 ? &g[G_TEMPO + i] : &g[G_TDRIFT]) : pg == 1 ? &g[G_WOW + i] : pg == 2 ? &g[G_ROOT + i] : (i < 2 ? &g[G_MIDICH + i] : &g[G_CORES]);
     default:
         return 0;
     }
@@ -1448,6 +1512,12 @@ static void screen_text(char *t)             /* the whole screen in words, for a
         const page_t *pg = &pages_of(ui.scr)[ui.page];
         text_cat(t, pg->name);
         text_cat(t, ". ");
+        if (ui.scr == SC_SOUND && ui.trk >= 4) {          /* the family and the preset */
+            text_cat(t, FAMILY_NAME[pre[ui.mtrk] / 5]);
+            text_cat(t, ". ");
+            text_cat(t, PRESET[pre[ui.mtrk]].name);
+            text_cat(t, ". ");
+        }
         if (!pg->n)
             text_cat(t, "SOON. ");
         for (i = 0; i < pg->n; i++) {
@@ -1495,7 +1565,8 @@ int template_ble_off(void) { return 0; }
 static void goto_screen(int32_t scr, int32_t pg)
 {
     ui.scr = (uint8_t)scr;
-    ui.page = (uint8_t)pg;
+    ui.page = (uint8_t)(pg < npages(scr) ? pg : 0);   /* a drum track has one sound page */
+    pg = ui.page;
     ui.redraw = 1;
     if (pages_of(scr))
         app_say(SCR_NAME[scr], pages_of(scr)[pg].name);
@@ -1666,18 +1737,18 @@ static void button_down(uint32_t k, uint32_t btn)
         octave_step(k == B_OCTDN ? -1 : 1);
     } else if (k == B_HOME) {
         goto_screen(ui.scr == SC_HOME ? SC_SONG : SC_HOME, 0);   /* HOME twice: the song */
-    } else if (k == B_EDIT) {
+    } else if (k == B_EDIT) {                /* the sound pages follow the buttons: EDIT, SEL (TONE), ENV, LFO */
         goto_screen(SC_SOUND, 0);
-    } else if (k == B_ENV) {
+    } else if (k == B_SEL) {
         goto_screen(SC_SOUND, 1);
-    } else if (k == B_LFO) {
+    } else if (k == B_ENV) {
         goto_screen(SC_SOUND, 2);
+    } else if (k == B_LFO) {
+        goto_screen(SC_SOUND, 3);
     } else if (k == B_FX) {
         goto_screen(SC_FX, 0);
     } else if (k == B_GLO) {
         goto_screen(SC_GLO, 0);
-    } else if (k == B_SEL) {
-        goto_screen(SC_SCALE, 0);
     } else if (k == B_ARP) {
         goto_screen(SC_ARP, 0);
         app_say("ARP", "SOON");
@@ -1739,18 +1810,14 @@ static void encoder_turn(uint32_t k, int32_t e)
         } else {
             app_say("SELECT", "SOON");
         }
-    } else if (k == EN_ALGO) {                   /* EMBER, DEW, PEWTER, HAZE, RESIN, MOIRE: one row of six */
+    } else if (k == EN_ALGO) {                   /* the family: EMBER, DEW, PEWTER, HAZE, RESIN, MOIRE (one row of six) */
         if (!is_melodic(ui.trk)) {
-            app_say("ENGINE", ui.trk < 4 ? "DRUMS" : "SOON");
+            app_say("FAMILY", ui.trk < 4 ? "DRUMS" : "SOON");
         } else {
-            int32_t mt = ui.mtrk, pos = eng[mt] ? 1 + (int32_t)fmo[mt].shape : 0, np = clamp(pos + e, 0, 5);
-            if (np == 0 && pos != 0)
-                preset_load(mt, last_pre[0][mt]);        /* back to EMBER: the analog preset it left */
-            else if (pos == 0 && np != 0)
-                preset_load(mt, last_pre[1][mt]);        /* to FM: the last FM preset, in its own shape */
-            else if (np != pos)
-                shape_set(mt, np - 1);
-            app_say("ENGINE", SHAPE_NAME[eng[mt] ? 1 + fmo[mt].shape : 0]);
+            int32_t mt = ui.mtrk, pos = pre[mt] / 5, np = clamp(pos + e, 0, 5);
+            if (np != pos)
+                preset_load(mt, last_pre[mt][np]);       /* the preset this track last used in that family */
+            app_say("FAMILY", FAMILY_NAME[pre[mt] / 5]);
             if (mt == 2) {                       /* MELODY's preset is what SAVE keeps for now */
                 set.wave = pre[2];
                 set_dirty = 1;
@@ -1763,8 +1830,8 @@ static void encoder_turn(uint32_t k, int32_t e)
             want_pat = ui.pat;               /* a running song moves to it at the next bar */
             int_text(ui.pat + 1, t);
             app_say("PATTERN", t);
-        } else if (is_melodic(ui.trk)) {
-            int32_t p = clamp((int32_t)pre[ui.mtrk] + e, 0, NPRESET - 1);
+        } else if (is_melodic(ui.trk)) {         /* the presets of the current family only: five, and it stops at both ends */
+            int32_t fam = pre[ui.mtrk] / 5, p = fam * 5 + clamp((int32_t)pre[ui.mtrk] % 5 + e, 0, 4);
             preset_load(ui.mtrk, p);
             if (ui.mtrk == 2) {              /* MELODY's preset is what SAVE keeps for now */
                 set.wave = (uint8_t)p;
@@ -1839,8 +1906,8 @@ static void input(void)
     ui.keys = keys;
     ui.btn = btn;
     {   /* the lights: the screen's button, the mode, the transport; in STEP mode the keys of the steps that are on */
-        static const uint8_t SCR_BTN[NSC] = {B_HOME, B_SEQ, B_EDIT, B_FX, B_GLO, B_HOME, B_SAVE, B_SEL, B_ARP};
-        uint32_t lit = btn | 1u << SCR_BTN[ui.scr], kl = keys;
+        static const uint8_t SCR_BTN[NSC] = {B_HOME, B_SEQ, B_EDIT, B_FX, B_GLO, B_HOME, B_SAVE, B_ARP}, SND_BTN[4] = {B_EDIT, B_SEL, B_ENV, B_LFO};
+        uint32_t lit = btn | 1u << (ui.scr == SC_SOUND ? SND_BTN[ui.page & 3u] : SCR_BTN[ui.scr]), kl = keys;
         static const uint8_t WK[16] = PLAT_WHITE_KEYS, BK[11] = PLAT_BLACK_KEYS;
         if (ui.mode)
             lit |= 1u << B_SEQ;
@@ -1951,10 +2018,11 @@ static void draw_knob(int32_t cx, int32_t cy, int32_t big, uint32_t v, uint32_t 
 }
 
 /* one parameter of a page as a knob at grid place i (0 = K1 top left, 1 = K2 top right, 2 = K3, 3 = K4) with its name */
+static int32_t knob_top = 50, knob_pitch = 76, knob_word = 62;   /* where the grid starts and how far apart its rows are (the sound pages have a bar above) */
 static void draw_par_knob(uint32_t i, const par_t *p, uint32_t v)
 {
     char t[24];
-    int32_t cx = 63 + (int32_t)(i & 1u) * 114, y0 = 50 + (int32_t)(i >> 1) * 76, cy = y0 + 24, w, x;
+    int32_t cx = 63 + (int32_t)(i & 1u) * 114, y0 = knob_top + (int32_t)(i >> 1) * knob_pitch, cy = y0 + 24, w, x;
     t[0] = 0;
     par_text(p, v, t);
     draw_knob(cx, cy, 1, v, p->lo, p->hi, p->live, p->words ? 0 : t);
@@ -1963,7 +2031,7 @@ static void draw_par_knob(uint32_t i, const par_t *p, uint32_t v)
     if (!p->live)
         cv_text(x + 6, y0 + 48, &FONT_XS, "SOON", C_ORANGE);
     if (p->words)                            /* a choice of words does not fit inside: it goes under the name */
-        text_c(cx, y0 + 62, &FONT_B, t, p->live ? C_MUSTARD : C_MUTE);
+        text_c(cx, y0 + knob_word, &FONT_XS, t, p->live ? C_MUSTARD : C_MUTE);
 }
 
 static void draw_home(uint32_t now)
@@ -2083,6 +2151,16 @@ static void draw_step(void)
     text_c(120, 216, &FONT_XS, "9 COPY    10 PASTE    11 CLEAR", C_MUTE);
 }
 
+/* a small triangle, tip left (dir -1) or right (dir 1), centred on y */
+static void tri(int32_t x, int32_t cy, int32_t dir, uint16_t c)
+{
+    int32_t dy;
+    for (dy = -3; dy <= 3; dy++) {
+        int32_t a = dy < 0 ? -dy : dy, w = 4 - a;
+        cv_rect(dir < 0 ? x + 4 - w : x, cy + dy, w, 1, c);
+    }
+}
+
 static void draw_params(void)
 {
     const page_t *pg = &pages_of(ui.scr)[ui.page];
@@ -2095,61 +2173,71 @@ static void draw_params(void)
         text_cat(t, pg->name);
     }
     cv_text(8, 32, &FONT_S, t, C_TEXT);
-    if (ui.scr == SC_SOUND || (ui.scr == SC_FX && ui.page == 0)) {
-        t[0] = 0;
-        if (ui.scr == SC_SOUND && ui.trk < 4) {
-            text_cat(t, TRK_NAME[ui.trk]);
-            text_cat(t, " DUST");
-            text_r(232, 36, &FONT_XS, t, TRK_COL[ui.trk]);
-        } else {
-            char u[40];
-            u[0] = 0;
-            if (!eng[ui.mtrk] || FMO[pre[ui.mtrk] - 4].shape == fmo[ui.mtrk].shape) {   /* the preset's name, unless the shape was changed under it */
-                text_cat(u, PRESET[pre[ui.mtrk]].name);
-                text_cat(u, " ");
-            }
-            if (eng[ui.mtrk])
-                text_cat(u, SHAPE_NAME[1 + fmo[ui.mtrk].shape]);
-            text_cat(t, TRK_NAME[ui.mtrk + 4]);
-            text_cat(t, " ");
-            text_cat(t, u);
-            if (text_w(&FONT_XS, t) > 140) {     /* too long beside the page title: the track name goes */
-                t[0] = 0;
-                text_cat(t, u);
-            }
-            text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
-        }
+    knob_top = 50;
+    knob_pitch = 76;
+    knob_word = 62;
+    if (ui.scr == SC_GLO) {                  /* GLOBAL has words (the scale, the clock) and tabs: a little higher and tighter */
+        knob_top = 46;
+        knob_word = 58;
     }
-    if (ui.scr == SC_GLO && ui.page == 3) {  /* the CPU page: the render, as the host or the unit measures it */
+    if (ui.scr == SC_SOUND) {                /* the selector bar: family (ALGO), preset (PRESET) and where it sits among its five */
+        int32_t x, k, fam = ui.trk < 4 ? 0 : pre[ui.mtrk] / 5, slot = ui.trk < 4 ? 0 : pre[ui.mtrk] % 5;
+        t[0] = 0;
+        text_cat(t, TRK_NAME[ui.trk < 4 ? ui.trk : ui.mtrk + 4]);
+        text_r(232, 33, &FONT_XS, t, TRK_COL[ui.trk < 4 ? ui.trk : ui.mtrk + 4]);
+        cv_rect(8, 49, 224, 15, C_PANEL);
+        if (ui.trk < 4) {
+            cv_text(14, 50, &FONT_XS, "DRUMS", C_MUTE);
+            cv_text(100, 50, &FONT_XS, "DUST", C_MUSTARD);
+        } else {
+            tri(14, 56, -1, fam > 0 ? C_TEAL : C_RULE);
+            x = cv_text(23, 50, &FONT_XS, FAMILY_NAME[fam], C_TEAL);
+            tri(x + 5, 56, 1, fam < 5 ? C_TEAL : C_RULE);
+            cv_text(100, 50, &FONT_XS, PRESET[pre[ui.mtrk]].name, C_MUSTARD);
+            for (k = 0; k < 5; k++) {
+                if (k == slot)
+                    cv_rect(196 + k * 7, 54, 5, 5, C_MUSTARD);
+                else
+                    cv_rect(197 + k * 7, 55, 3, 3, C_RULE);
+            }
+        }
+        knob_top = 68;
+        knob_pitch = 66;
+    } else if (ui.scr == SC_FX && ui.page == 0) {
+        t[0] = 0;
+        text_cat(t, TRK_NAME[ui.mtrk + 4]);
+        text_cat(t, " ");
+        text_cat(t, PRESET[pre[ui.mtrk]].name);
+        text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
+    }
+    if (ui.scr == SC_GLO && ui.page == 3) {  /* SYSTEM: the fourth place holds what the render is doing, as the host or the unit measures it */
         uint32_t nv = 0, k;
         char n[12];
         for (k = 0; k < NVOICE; k++)
             nv += vc[k].note >= 0;
         t[0] = 0;
-        text_cat(t, "CORES IN USE ");
         int_text(cores_now(), n);
         text_cat(t, n);
-        text_c(176, 58, &FONT_XS, t, C_TEXT);
+        text_cat(t, " CORES IN USE");
+        text_c(177, 130, &FONT_XS, t, C_TEXT);
         t[0] = 0;
         text_cat(t, "VOICES ");
         int_text((int32_t)nv, n);
         text_cat(t, n);
         text_cat(t, cores_now() == 2 ? " OF 8" : " OF 6");
-        text_c(176, 72, &FONT_XS, t, C_TEXT);
+        text_c(177, 140, &FONT_XS, t, C_TEXT);
         t[0] = 0;
         text_cat(t, "LOAD ");
         int_text((int32_t)(cpu_load / 10u), n);
         text_cat(t, n);
-        text_cat(t, "." );
+        text_cat(t, ".");
         int_text((int32_t)(cpu_load % 10u), n);
         text_cat(t, n);
-        text_cat(t, "% OF A BLOCK");
-        text_c(176, 86, &FONT_XS, t, C_TEXT);
-        text_c(120, 134, &FONT_XS, "THE LOAD IS THE EMULATOR'S HOST,", C_MUTE);
-        text_c(120, 146, &FONT_XS, "NOT THE UNIT'S (NOT MEASURED YET).", C_MUTE);
+        text_cat(t, "%");
+        text_c(177, 150, &FONT_XS, t, C_TEXT);
+        text_c(177, 160, &FONT_XS, "(THE HOST'S LOAD)", C_MUTE);
         build_text(t);
-        text_c(120, 162, &FONT_XS, "BUILD", C_MUTE);
-        text_c(120, 174, &FONT_B, t, C_MUSTARD);
+        text_c(177, 171, &FONT_XS, t, C_MUSTARD);
     }
     for (i = 0; i < pg->n; i++)              /* every parameter is a round knob in a 2 by 2 grid: K1 K2 over K3 K4 */
         draw_par_knob(i, &pg->p[i], *par_ptr(ui.scr, ui.page, (int32_t)i));
@@ -2214,7 +2302,6 @@ static void draw_all(uint32_t now)
     case SC_SOUND:
     case SC_FX:
     case SC_GLO:
-    case SC_SCALE:
         draw_params();
         break;
     default:
@@ -2391,7 +2478,7 @@ int app_expect(const char *what, int *got)
     } else if (!strcmp(what, "eng"))         /* the selected melodic track's engine, 0 analog 1 FM */
         *got = eng[ui.mtrk];
     else if (!strcmp(what, "shape"))           /* 0 = EMBER, 1..5 = the FM shape on the selected melodic track */
-        *got = eng[ui.mtrk] ? 1 + fmo[ui.mtrk].shape : 0;
+        *got = pre[ui.mtrk] / 5;
     else if (!strcmp(what, "cores"))         /* cores the render is using */
         *got = cores_now();
     else if (!strcmp(what, "load"))          /* the render's load, tenths of a percent of a block */
