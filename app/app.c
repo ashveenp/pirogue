@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M1.8"
+#define APP_REV "M1.9"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -300,7 +300,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float mixl[APP_BLOCK], mixr[APP_BLOCK];
     static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
-    static float hs1, hs2, hs3;                          /* the hiss's filters */
+    static float hs1, hs2, hs3, hgate;                   /* the hiss's filters, and its gate: open while notes sound */
     float dcents[NVOICE];
     uint32_t i, v, c;
     const uint8_t *sp = snd[play_mt < 3u ? play_mt : 2u];
@@ -322,6 +322,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float r_up = fm_exp2f(det / 2400.0f), r_dn = fm_exp2f(-det / 2400.0f);
     float gcomp = 1.0f + kres * 0.6f;
     float drive = 1.0f + age * 4.0f, mk = (1.0f + age * 0.8f) / drive;   /* mk: unity for quiet sounds, a little more for loud */
+    float hgate_to = 0.0f;
     float hiss_mod = 1.0f + 0.25f * fm_sin_turns(wow1 * 0.5f) + 0.15f * fm_sin_turns(wow3);   /* the hiss breathes with the tape */
     float hiss_amp = HISS_GAIN * fm_exp2f(2.8f * fm_log2f(age + 0.0001f));   /* age ^ 2.8: nothing at 0, barely there at 50, plain at 100 */
     while (ev_r != ev_w) {                   /* the main loop's notes */
@@ -419,15 +420,21 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             }
         }
     }
+    {   /* the hiss is part of the sound of playing, as on tape: it follows the notes, in fast and out in about half a second */
+        for (v = 0; v < NVOICE; v++)
+            if (vc[v].note >= 0)
+                hgate_to = 1.0f;
+    }
     for (i = 0; i < n; i++) {
         float h, nz;
+        hgate += (hgate_to - hgate) * (hgate_to > hgate ? 0.003f : 0.00009f);
         gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
         rnd = rnd * 1664525u + 1013904223u;                      /* hiss: noise between about 300 Hz and 2 kHz, soft at both ends */
         nz = ((float)(rnd >> 8) / 8388608.0f) - 1.0f;
         hs1 += (nz - hs1) * 0.22f;                               /* two poles down from about 1.6 kHz */
         hs2 += (hs1 - hs2) * 0.22f;
         hs3 += (hs2 - hs3) * 0.04f;                              /* and its slow part taken away (about 300 Hz) */
-        h = (hs2 - hs3) * hiss_amp * hiss_mod;
+        h = (hs2 - hs3) * hiss_amp * hiss_mod * hgate;
         /* AGE drives the mix into a soft clip (the tape's saturation): the quiet parts stay as they are, the loud parts
          * flatten and grow harmonics; a little makeup keeps the level */
         lr[2 * i] = (int32_t)((fm_tanhf(mixl[i] * drive) * mk + h) * gain_now);
