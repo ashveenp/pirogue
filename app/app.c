@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the first four hex digits of the build's own fingerprint (a hash of
  * every source file, so it changes whenever any code does). Shown on HOME and on the CPU page. */
-#define APP_REV "M1.5"
+#define APP_REV "M1.6"
 #ifndef FM1B_BUILD
 #define FM1B_BUILD 0u
 #endif
@@ -293,11 +293,12 @@ static float time_coef(uint32_t p)           /* one-pole step per sample for an 
  * mix wobbles together (a slow "wow", like a tape that has been stretched, and a faster flutter), the filter
  * darkens, and (milestone 5) the rest of the tape stage comes later. */
 #define CHUNK 32u
+#define HISS_GAIN 0.15f
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float mixl[APP_BLOCK], mixr[APP_BLOCK];
     static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
-    static float hiss_prev;
+    static float hs1, hs2, hs3;                          /* the hiss's filters */
     float dcents[NVOICE];
     uint32_t i, v, c;
     const uint8_t *sp = snd[play_mt < 3u ? play_mt : 2u];
@@ -319,7 +320,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float r_up = fm_exp2f(det / 2400.0f), r_dn = fm_exp2f(-det / 2400.0f);
     float gcomp = 1.0f + kres * 0.6f;
     float drive = 1.0f + age * 4.0f, mk = (1.0f + age * 0.8f) / drive;   /* mk: unity for quiet sounds, a little more for loud */
-    float hiss_amp = 0.07f * age * fm_sqrtf(age);                       /* none at 0, faint at 50, plain at 100 */
+    float hiss_mod = 1.0f + 0.25f * fm_sin_turns(wow1 * 0.5f) + 0.15f * fm_sin_turns(wow3);   /* the hiss breathes with the tape */
+    float hiss_amp = HISS_GAIN * age * fm_sqrtf(age);                       /* none at 0, faint at 50, plain at 100 */
     while (ev_r != ev_w) {                   /* the main loop's notes */
         nev_t e = evq[ev_r];
         ev_r = (uint8_t)((ev_r + 1u) & 31u);
@@ -418,10 +420,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     for (i = 0; i < n; i++) {
         float h, nz;
         gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
-        rnd = rnd * 1664525u + 1013904223u;                      /* hiss: noise with its lows taken out, as on tape */
+        rnd = rnd * 1664525u + 1013904223u;                      /* hiss: noise between about 300 Hz and 2 kHz, soft at both ends */
         nz = ((float)(rnd >> 8) / 8388608.0f) - 1.0f;
-        h = (nz - hiss_prev) * hiss_amp;
-        hiss_prev = nz;
+        hs1 += (nz - hs1) * 0.22f;                               /* two poles down from about 1.6 kHz */
+        hs2 += (hs1 - hs2) * 0.22f;
+        hs3 += (hs2 - hs3) * 0.04f;                              /* and its slow part taken away (about 300 Hz) */
+        h = (hs2 - hs3) * hiss_amp * hiss_mod;
         /* AGE drives the mix into a soft clip (the tape's saturation): the quiet parts stay as they are, the loud parts
          * flatten and grow harmonics; a little makeup keeps the level */
         lr[2 * i] = (int32_t)((fm_tanhf(mixl[i] * drive) * mk + h) * gain_now);
