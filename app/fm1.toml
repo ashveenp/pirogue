@@ -7,6 +7,8 @@ o2 = []                        # separate units compiled at -O2 (an app's DSP)
 words = "words.tsv"
 ble = false                    # Bluetooth MIDI (--no-ble builds without it)
 ble_central = false            # and the FM-1 connects to Bluetooth MIDI devices too
+cpu2 = true                    # the second core renders voices 4..7 (docs/SECOND-CORE.md in fm1-base)
+cpu2_fallback = true           # one core, not a restart, if the second fails
 companion = true               # the companion services: the saved settings as a file for a page (app.h APP_FILE_OBJS)
 # the site (tools/make_site.py, tools/publish_site.sh)
 tagline = "a groovebox for worn-out, warm electronic music"

@@ -58,7 +58,7 @@ texture. REC records into the selected track.
 
 ### Engines
 
-- **FM (6 operators, 32 algorithms)**, ported from Felucca: bells, music boxes, mallets, electric pianos, round
+- **FM (6 operators, 32 algorithms)**, written for Pirogue: bells, music boxes, mallets, electric pianos, round
   basses, glassy leads.
 - **Analog (oscillators, filter, envelopes)**, ported from Felucca: detuned pads (two saw/pulse oscillators, low-pass
   filter, slow envelopes), thin monophonic leads with portamento, soft basses.
@@ -211,6 +211,9 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 - The LIVE LEAD plays the selected track's sound.
 - Drums get a fraction of AGE (DRUM AGE, default 30 %).
 - Testing in the browser emulator only, no `.rfm1` build in v1.
+- The FM engine is written for Pirogue, not ported from Felucca: six operators, 16 wirings with two feedback choices each (32 algorithms), per-operator ratio, level and ring time.
+- On one core the melodic pool is capped at six voices (BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1).
+- A stolen voice is not faded; the envelope carries on, so there is no click.
 
 ## Out of scope for v1
 

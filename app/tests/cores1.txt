@@ -1,0 +1,87 @@
+# One core: the same starter beat sounds the same, and CHORDS is capped at three voices (BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1).
+# Milestone 3: the voice pool and its reserves, the FM engine, the second core.
+tap GLO
+wait 30
+turn SELECT 1
+turn SELECT 1
+wait 30
+expect page 2
+expect cores 2
+turn K1 -1
+wait 30
+expect cores 1
+tap HOME
+wait 30
+tap PLAY
+wait 3700
+tap PLAY
+wait 3000
+expect hash 381468956
+wait 4000
+expect voices 0
+# fill CHORDS with a note on every step (all the same long pad note) and BASS with eight, in an empty pattern
+turn PRESET 1
+wait 30
+expect pattern 1
+tap SEQ
+wait 30
+tapkey b5
+wait 30
+expect track 5
+tapkey w0
+tapkey w1
+tapkey w2
+tapkey w3
+tapkey w4
+tapkey w5
+tapkey w6
+tapkey w7
+tapkey w8
+tapkey w9
+tapkey w10
+tapkey w11
+tapkey w12
+tapkey w13
+tapkey w14
+tapkey w15
+wait 30
+expect steps 16
+tapkey b4
+wait 30
+expect track 4
+tapkey w0
+tapkey w2
+tapkey w4
+tapkey w6
+tapkey w8
+tapkey w10
+tapkey w12
+tapkey w14
+wait 30
+expect steps 8
+tap SEQ
+wait 30
+# the keys play BASS now (it is the selected track)
+tap PLAY
+wait 2000
+# CHORDS holds its reserve and no more; BASS keeps its own; nothing else is touched
+expect res1 3
+expect res2 0
+wait 760
+expect res0 1
+expect res1 3
+expect voices >0
+expect voices <9
+# the keys are the LIVE LEAD, on a voice of their own over a full song: nothing is cut off
+key 12 down
+wait 300
+expect res3 1
+expect res1 3
+expect res0 1
+key 12 up
+wait 700
+expect res3 0
+expect res1 3
+tap PLAY
+wait 8000
+expect voices 0

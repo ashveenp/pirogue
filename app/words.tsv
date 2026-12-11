@@ -89,3 +89,15 @@ FILTER ENV	filter envelope
 RESONANCE	resonance
 SUB	sub octave
 SPREAD	stereo spread
+MUSIC BOX	preset music box, f m
+LOFT EP	preset loft electric piano, f m
+SCHOOL BELL	preset school bell, f m
+ROUND BASS	preset round bass, f m
+BRIGHTNESS	brightness
+METAL	metal
+FEEDBACK	feedback
+MOD DECAY	modulator decay
+DARK	dark
+CORES	cores
+CORES IN USE	cores in use
+RENDER LOAD	render load

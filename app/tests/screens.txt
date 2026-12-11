@@ -76,3 +76,11 @@ tap GLO
 turn SELECT 2
 wait 1500
 shot screen-cpu.png
+# the FM sound pages (MELODY on an FM preset): EDIT, and TONE
+tap EDIT
+turn PRESET 6
+wait 1500
+shot screen-fm.png
+turn SELECT 3
+wait 1500
+shot screen-fm-tone.png

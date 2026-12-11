@@ -1,0 +1,451 @@
+# Milestone 3: the voice pool and its reserves, the FM engine, the second core.
+# Part 1: the starter beat gives exactly the same sound on two cores and on one (the hash is a running sum of every
+# sample the render has made since the start: cores1.txt does the same thing with one core and expects the same number).
+tap GLO
+wait 30
+turn SELECT 1
+turn SELECT 1
+wait 30
+expect page 2
+expect cores 2
+turn K1 1
+wait 30
+expect cores 2
+tap HOME
+wait 30
+tap PLAY
+wait 3700
+tap PLAY
+wait 3000
+expect hash 381468956
+wait 4000
+expect voices 0
+# Part 2: fill CHORDS with a note on every step (all the same long pad note) and BASS with eight, in an empty pattern
+turn PRESET 1
+wait 30
+expect pattern 1
+tap SEQ
+wait 30
+tapkey b5
+wait 30
+expect track 5
+tapkey w0
+tapkey w1
+tapkey w2
+tapkey w3
+tapkey w4
+tapkey w5
+tapkey w6
+tapkey w7
+tapkey w8
+tapkey w9
+tapkey w10
+tapkey w11
+tapkey w12
+tapkey w13
+tapkey w14
+tapkey w15
+wait 30
+expect steps 16
+tapkey b4
+wait 30
+expect track 4
+tapkey w0
+tapkey w2
+tapkey w4
+tapkey w6
+tapkey w8
+tapkey w10
+tapkey w12
+tapkey w14
+wait 30
+expect steps 8
+tap SEQ
+wait 30
+# the keys play BASS now (it is the selected track)
+tap PLAY
+wait 2000
+# CHORDS holds its reserve and no more; BASS keeps its own; nothing else is touched
+expect res1 4
+expect res2 0
+wait 760
+expect res0 1
+expect res1 4
+expect voices >0
+expect voices <9
+# the keys are the LIVE LEAD, on a voice of their own over a full song: nothing is cut off
+key 12 down
+wait 300
+expect res3 1
+expect res1 4
+expect res0 1
+key 12 up
+wait 700
+expect res3 0
+expect res1 4
+tap PLAY
+wait 8000
+expect voices 0
+# Part 3: the FM engine, on the BASS track (selected): ROUND BASS is FM preset 7 (algorithm 4), the keys play it
+tap EDIT
+wait 30
+turn PRESET 5
+wait 30
+expect eng 1
+expect preset 7
+expect alg 4
+expect snd0 52
+expect snd2 36
+peakreset
+key 12 down
+wait 400
+expect res3 1
+expect peak_db_min -30
+expect peak_db_max -1
+key 12 up
+wait 2500
+expect voices 0
+# the page names change with the engine: BRIGHTNESS, METAL, FEEDBACK, LEVEL. K2 is METAL
+turn K2 3
+wait 30
+expect snd1 12
+# ALGO: one step is the next algorithm; below 1 is back to the last analog preset it passed (PRESET 5 went 3, 4, 5, 6, 7: DUST LEAD)
+turn ALGO 1
+wait 30
+expect alg 5
+expect eng 1
+turn ALGO 1
+turn ALGO 1
+wait 30
+expect alg 7
+turn ALGO -30
+wait 30
+expect eng 0
+expect preset 3
+turn ALGO 1
+wait 30
+expect eng 1
+expect preset 7
+# every one of the 32 algorithms makes sound, and none clips: algorithm 1 to 32, each a held note
+turn ALGO -3
+wait 30
+expect alg 1
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 2
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 3
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 4
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 5
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 6
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 7
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 8
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 9
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 10
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 11
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 12
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 13
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 14
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 15
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 16
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 17
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 18
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 19
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 20
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 21
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 22
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 23
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 24
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 25
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 26
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 27
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 28
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 29
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 30
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 31
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+turn ALGO 1
+wait 30
+expect alg 32
+peakreset
+key 12 down
+wait 250
+expect peak_db_min -34
+expect peak_db_max -1
+key 12 up
+wait 150
+wait 3000
+expect voices 0

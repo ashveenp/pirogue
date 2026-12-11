@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M2.0"
+#define APP_REV "M3.0"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -48,9 +48,9 @@ static uint8_t set_dirty;                /* changed since the last save: SAVE is
 #define NTRK 8
 #define NPAT 16
 #define NSTEP 16
-#define NPRESET 4
+#define NPRESET 8                        /* 0..3 analog, 4..7 FM */
 #define NSND 20                          /* a melodic track's parameters: 16 for the sound (four pages), 4 for the sends */
-#define NG 17                            /* the global parameters */
+#define NG 18                            /* the global parameters */
 
 static const char *const TRK_NAME[NTRK] = {"KICK", "SNARE", "HATS", "PERC", "BASS", "CHORDS", "MELODY", "BROADCAST"};
 static const char *const TRK_SHORT[NTRK] = {"KICK", "SNRE", "HATS", "PERC", "BASS", "CHRD", "MELO", "BCST"};
@@ -90,6 +90,15 @@ static const page_t SOUND_PG[4] = {
     {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 1, 0}, {"VIBRATO", 0, 127, 1, 0}}},
     {"TONE", 4, {{"FILTER ENV", 0, 127, 1, 0}, {"RESONANCE", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
 };
+/* the same four pages for an FM track: the first page is the sound's two macros, its feedback and the level, the second
+ * is the amp envelope (as in analog), the third the same drift and glide, the fourth the modulators' decay, the dark
+ * filter, a sub octave and the stereo spread */
+static const page_t SOUND_PG_FM[4] = {
+    {"EDIT", 4, {{"BRIGHTNESS", 0, 127, 1, 0}, {"METAL", 0, 127, 1, 0}, {"FEEDBACK", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
+    {"ENV", 4, {{"ATTACK", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"SUSTAIN", 0, 127, 1, 0}, {"RELEASE", 0, 127, 1, 0}}},
+    {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 1, 0}, {"VIBRATO", 0, 127, 1, 0}}},
+    {"TONE", 4, {{"MOD DECAY", 0, 127, 1, 0}, {"DARK", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
+};
 static const page_t DRUM_PG[1] = {
     {"DRUM", 4, {{"TUNE", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"TONE", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
 };
@@ -100,7 +109,7 @@ static const page_t FX_PG[2] = {
 static const page_t GLO_PG[3] = {
     {"TIME", 4, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"AGE", 0, 100, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}}},
     {"MORE", 3, {{"TIMING DRIFT", 0, 100, 1, 0}, {"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}}},
-    {"CPU", 0, {{0}}},
+    {"CPU", 1, {{"CORES", 1, 2, 1, 0}}},
 };
 static const page_t SCALE_PG[1] = {
     {"SCALE", 4, {{"ROOT", 0, 11, 0, ROOT_NAME}, {"SCALE", 0, 7, 0, SCALE_NAME}, {"FOLLOW", 0, 1, 0, ONOFF_NAME}, {"CHORD", 0, 7, 0, CHORD_NAME}}},
@@ -110,7 +119,7 @@ enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_SCALE, SC
 static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "SCALE", "ARP"};
 static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 3, 1, 1, 1, 1};
 enum { G_TEMPO, G_SWING, G_AGE, G_DAGE, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 11, G_SCALE, G_FOLLOW, G_CHORD,
-       G_ECHO, G_REVERB };
+       G_ECHO, G_REVERB, G_CORES };
 
 /* the four analog presets every melodic track can load, in the order of the pages: DETUNE CUTOFF WAVE LEVEL, ATTACK
  * DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, FILTER ENV RESONANCE SUB SPREAD, then the sends
@@ -127,7 +136,64 @@ static const struct {
     {"SOFT BASS", {10, 30, 100, 110, 4, 48, 55, 36, 20, 10, 40, 0, 70, 40, 100, 0, 0, 0, 10, 64}},
     /* thin and vocal: a resonant saw that glides and wobbles */
     {"DUST LEAD", {38, 60, 0, 90, 20, 60, 75, 66, 60, 48, 70, 55, 40, 85, 20, 70, 20, 45, 50, 64}},
+    /* the FM ones (preset 4 and up): BRIGHTNESS METAL FEEDBACK LEVEL, ATTACK DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH
+     * PORTAMENTO VIBRATO, MOD DECAY DARK SUB SPREAD, then the sends. The operators are in FMO below. */
+    /* a tin music box heard through a wall: quick, glassy, a little out of tune with itself */
+    {"MUSIC BOX", {64, 28, 0, 100, 0, 70, 127, 96, 40, 32, 0, 0, 64, 80, 0, 80, 30, 40, 30, 64}},
+    /* a tired electric piano: a soft body and a short, dull tine on top */
+    {"LOFT EP", {60, 0, 0, 100, 1, 60, 110, 70, 50, 50, 0, 10, 64, 70, 0, 60, 40, 30, 25, 64}},
+    /* a school bell rung once, a long time ago: inharmonic, slow to die */
+    {"SCHOOL BELL", {56, 62, 0, 96, 0, 70, 127, 112, 36, 40, 0, 6, 64, 74, 0, 70, 20, 50, 40, 64}},
+    /* round and low, with a sub octave and a little slide */
+    {"ROUND BASS", {52, 0, 36, 108, 3, 60, 120, 52, 20, 14, 38, 0, 64, 46, 40, 0, 0, 0, 10, 64}},
 };
+
+/* Six-operator FM, my own: an operator is a sine wave; the ones that are not carriers (the sounding ones) bend the phase of
+ * the carriers or of each other. FMALG is sixteen wirings (the algorithm's high bit); the low bit picks which operator
+ * feeds back on itself, so an FM track has 32 algorithms. An operator only ever hears operators with a higher number. */
+typedef struct {
+    uint8_t car;                         /* the carriers, one bit an operator */
+    uint8_t mods[6];                     /* for each operator, which operators bend its phase */
+    uint8_t fbA, fbB;                    /* the operator that feeds back: algorithm 0, algorithm 1 of the pair */
+} fmalg_t;
+static const fmalg_t FMALG[16] = {
+    {0x01, {0x02, 0x04, 0x08, 0x10, 0x20, 0}, 5, 3},     /* one tall stack: 6 > 5 > 4 > 3 > 2 > 1 */
+    {0x05, {0x02, 0, 0x08, 0x10, 0x20, 0}, 5, 1},        /* 2 > 1, and 6 > 5 > 4 > 3 */
+    {0x09, {0x02, 0x04, 0, 0x10, 0x20, 0}, 5, 2},        /* 3 > 2 > 1, and 6 > 5 > 4 */
+    {0x15, {0x02, 0, 0x08, 0, 0x20, 0}, 5, 3},           /* three pairs: 2 > 1, 4 > 3, 6 > 5 */
+    {0x05, {0x02, 0, 0x18, 0, 0x20, 0}, 5, 1},           /* 2 > 1, 4 and 5 bend 3, and 6 > 5 */
+    {0x09, {0x02, 0x04, 0, 0x30, 0, 0}, 5, 2},           /* 3 > 2 > 1, and 5 and 6 bend 4 */
+    {0x05, {0x02, 0, 0x38, 0, 0, 0}, 5, 3},              /* 2 > 1, and 4, 5 and 6 bend 3 */
+    {0x09, {0x06, 0, 0, 0x30, 0, 0}, 5, 1},              /* 2 and 3 bend 1, 5 and 6 bend 4 */
+    {0x1F, {0x20, 0x20, 0x20, 0x20, 0x20, 0}, 5, 0},     /* 6 bends the other five */
+    {0x0F, {0x10, 0x10, 0x10, 0x10, 0x20, 0}, 5, 4},     /* 6 > 5, and 5 bends four carriers */
+    {0x07, {0x08, 0x08, 0x08, 0x10, 0x20, 0}, 5, 3},     /* 6 > 5 > 4, and 4 bends three carriers */
+    {0x01, {0x3E, 0, 0, 0, 0, 0}, 5, 1},                 /* one carrier, five operators bend it */
+    {0x03, {0x04, 0x04, 0x08, 0x10, 0x20, 0}, 5, 3},     /* a stack 6 > 5 > 4 > 3 that bends two carriers */
+    {0x11, {0x02, 0x0C, 0, 0, 0x20, 0}, 5, 3},           /* 3 and 4 bend 2, 2 > 1, and 6 > 5 */
+    {0x3F, {0, 0, 0, 0, 0, 0}, 5, 0},                    /* no bending: six sines added (an organ) */
+    {0x13, {0x0C, 0x0C, 0, 0, 0x20, 0}, 5, 3},           /* 3 and 4 bend both of 1 and 2, and 6 > 5 */
+};
+typedef struct {
+    uint8_t alg;                         /* 0..31 */
+    uint16_t ratio[6];                   /* frequency against the note, in 1/256 */
+    uint8_t lev[6];                      /* 0..127 */
+    uint8_t dec[6];                      /* how long the operator rings, 0..127, like an envelope time (126 and up: it holds) */
+} fmo_t;
+#define R(x) ((uint16_t)((x) * 256.0f + 0.5f))
+static const fmo_t FMO[4] = {
+    /* MUSIC BOX: three pairs, the carriers at 1, 3 and 5 times the note, each bent by a faster-dying partner */
+    {6, {R(1.0), R(4.0), R(3.0), R(7.0), R(5.0), R(9.0)}, {110, 62, 48, 44, 22, 30}, {88, 60, 78, 50, 66, 40}},
+    /* LOFT EP: a body pair, and a pair with a tine at 14 times that dies in a few hundredths of a second */
+    {6, {R(1.0), R(1.0), R(1.002), R(14.0), R(1.0), R(1.0)}, {110, 48, 52, 36, 0, 0}, {104, 78, 100, 40, 0, 0}},
+    /* SCHOOL BELL: two carriers (1 and a minor third above it) with their own stacks of inharmonic partners */
+    {2, {R(1.0), R(3.5), R(1.19), R(2.0), R(3.0), R(5.04)}, {105, 70, 48, 34, 30, 26}, {112, 90, 106, 88, 76, 60}},
+    /* ROUND BASS: a sine bent by a copy of itself that feeds back, with an octave under it */
+    {3, {R(1.0), R(1.0), R(0.5), R(1.0), R(1.0), R(1.0)}, {118, 52, 46, 18, 0, 0}, {100, 62, 104, 56, 0, 0}},
+};
+static fmo_t fmo[3];                     /* each melodic track's operators (loaded with an FM preset) */
+static uint8_t eng[3];                   /* each melodic track's engine: 0 analog, 1 FM */
+static uint8_t last_pre[2][3] = {{0, 1, 2}, {4, 4, 4}};   /* the last analog and FM preset of each track: the ALGO knob goes back to them */
 
 /* ----------------------------------------------------------------- state --- */
 typedef struct {
@@ -145,6 +211,10 @@ static void preset_load(int32_t mt, int32_t p)
 {
     uint32_t i;
     pre[mt] = (uint8_t)p;
+    eng[mt] = (uint8_t)(p >= 4);
+    last_pre[eng[mt]][mt] = (uint8_t)p;
+    if (p >= 4)
+        fmo[mt] = FMO[p - 4];
     for (i = 0; i < NSND; i++)
         snd[mt][i] = PRESET[p].p[i];
 }
@@ -191,34 +261,50 @@ static void steps_init(void)
 
 static void globals_init(void)
 {
-    static const uint8_t D[NG] = {90, 58, 50, 30, 20, 1, 0, 50, 50, 50, 50, 0, 1, 0, 0, 20, 35};
+    static const uint8_t D[NG] = {90, 58, 50, 30, 20, 1, 0, 50, 50, 50, 50, 0, 1, 0, 0, 20, 35, 2};
     uint32_t i;
     for (i = 0; i < NG; i++)
         g[i] = D[i];
 }
 
 /* ------------------------------------------------------------------ voice --- */
-/* six analog voices: two saw waves (WAVE morphs them towards a triangle), DETUNE apart, through two one-pole
- * low-pass filters, with an attack-decay-sustain-release envelope and a pitch drift (a slow random walk, wider as
- * AGE goes up). The keys, MIDI in and the sequencer start them; the audio interrupt plays them. */
+/* Eight melodic voices in one pool. Each track has a reserve of its own, so no track takes a voice from another: BASS 1,
+ * CHORDS 4, MELODY 2, and the LIVE LEAD (the keys) 1. A voice is either analog (two saw waves, DETUNE apart, through two
+ * one-pole low-pass filters) or FM (six operators), with an attack-decay-sustain-release envelope and a pitch drift (a
+ * slow random walk, wider as AGE goes up). The keys, MIDI in and the sequencer start them; the audio interrupt plays them. */
 #define HISS_GAIN 0.15f
 /* ---------------------------------------------------------------- engine --- */
-/* Sound: six analog voices (BASS, CHORDS and MELODY steps and the keys all use them), four drum voices of their own,
- * and a clock that counts samples. Everything below runs in the audio interrupt; the main loop talks to it through
- * the event ring (notes, previews, start and stop) and a few volatile numbers. */
-#define NVOICE 6
+/* Sound: the eight voices, four drum voices of their own, and a clock that counts samples. Everything below runs in the
+ * audio interrupt; the main loop talks to it through the event ring (notes, previews, start and stop) and a few volatile
+ * numbers. A block is rendered in two passes: first the control pass (events, the clock, which voice gets which note and
+ * from which chunk, the shared wobble), then the sound (the drums and voices 0 to 3 on this core, voices 4 to 7 on the
+ * second core when it runs). */
+#define NVOICE 8
 #define NDRUM 4
 #define CHUNK 32u                            /* samples between the clock's looks, the pitch and the filter's updates */
+#define NCH (APP_BLOCK / CHUNK)              /* chunks in a block */
+enum { R_BASS, R_CHORDS, R_MELODY, R_LEAD, NRES };   /* the reserves */
+static const uint8_t RES_N[NRES] = {1, 4, 2, 1};
+static const uint8_t RES_SLOT[NRES][4] = {{0}, {1, 2, 4, 5}, {3, 6}, {7}};   /* slots 0..3 render on the first core, 4..7 on the second */
+static int32_t cores_now(void) { return (plat_cpu2_on() && g[G_CORES] == 2) ? 2 : 1; }
+/* on one core the voices are capped at six (BASS 1, CHORDS 3, MELODY 1, LEAD 1): slots 5 and 6 are not given out */
+static int32_t slot_ok(uint32_t s) { return (s != 5u && s != 6u) || cores_now() == 2; }
 
 typedef struct {
     int32_t note;                        /* -1: free */
     float vel, ph1, ph2, phs, env, lp1, lp2, drift, pitch, pan, off;   /* off: this note's own tuning error, in cents */
+    float oph[6], oe[6], oa[6], fbp[2];  /* FM: the operators' phases, how far each has decayed, how loud each is now, the feedback's memory */
     int32_t gate_left;                   /* samples until the gate closes; -1: a key holds it; 0: closed or not timed */
     uint8_t gate, stage, mt;             /* mt: whose sound (0 BASS, 1 CHORDS, 2 MELODY); stage 0 attack, 1 decay and sustain */
     uint32_t age;
+    /* a note waiting to start inside this block, at chunk nx_ch (set by the control pass, taken by the sound pass) */
+    float nx_vel, nx_pan, nx_off, nx_pitch;
+    int32_t nx_note, nx_gate;
+    uint8_t nx_on, nx_ch, nx_mt;
 } voice_t;
 static voice_t vc[NVOICE];
 static uint32_t vc_clock;
+static uint32_t cur_ch;                      /* the chunk the control pass is in */
 static float last_pitch[3] = {60.0f, 60.0f, 60.0f};   /* the note before, per track: where a glide starts */
 static volatile int32_t voice_note = -1;     /* the note pressed last, -1 when it is released (shown) */
 static float gain_now;                       /* gain_now glides to MASTER: no step at a block's edge */
@@ -262,45 +348,51 @@ static void all_notes_off(void)              /* the keys' notes only: the song g
     ev_push(EV_KEY, 0, -1, 0);
 }
 
-static void voice_on(int32_t note, uint32_t vel, uint32_t mt, int32_t gate_samples)   /* audio interrupt */
+/* a note for a track's reserve: it takes a free voice of the reserve, else the quietest released one, else the oldest;
+ * it never takes one from another reserve. It starts at the control pass's current chunk. */
+static void voice_on(int32_t note, uint32_t vel, uint32_t mt, int32_t gate_samples, uint32_t res)   /* audio interrupt */
 {
-    uint32_t i, pick = 0, best = 0xFFFFFFFFu;
+    uint32_t i, pick = 0xFFu, best = 0xFFFFFFFFu;
     voice_t *vo;
-    for (i = 0; i < NVOICE; i++)             /* a free voice, else the quietest released one, else the oldest */
-        if (vc[i].note < 0) {
-            pick = i;
-            best = 0;
+    for (i = 0; i < RES_N[res]; i++) {
+        uint32_t s = RES_SLOT[res][i], score;
+        if (!slot_ok(s))
+            continue;
+        if (vc[s].note < 0 && !vc[s].nx_on) {
+            pick = s;
             break;
         }
-    if (best) {
-        for (i = 0; i < NVOICE; i++) {
-            uint32_t score = (vc[i].gate ? 0x80000000u : 0u) + vc[i].age;
-            if (score < best) {
-                best = score;
-                pick = i;
-            }
+        score = (vc[s].gate ? 0x80000000u : 0u) + (vc[s].nx_on ? 0x40000000u : 0u) + vc[s].age;
+        if (score < best) {
+            best = score;
+            pick = s;
         }
     }
+    if (pick == 0xFFu)
+        return;
     vo = &vc[pick];
-    vo->note = note;
-    vo->mt = (uint8_t)mt;
-    vo->vel = 0.15f + 0.85f * (float)vel / 127.0f;
-    vo->gate = 1;
-    vo->gate_left = gate_samples;
-    vo->stage = 0;
+    vo->nx_on = 1;
+    vo->nx_ch = (uint8_t)cur_ch;
+    vo->nx_mt = (uint8_t)mt;
+    vo->nx_note = note;
+    vo->nx_gate = gate_samples;
+    vo->nx_vel = 0.15f + 0.85f * (float)vel / 127.0f;
     vo->age = ++vc_clock;
-    vo->pitch = snd[mt][10] ? last_pitch[mt] : (float)note;   /* PORTAMENTO: slide from the last note */
-    vo->pan = fm_sinf((float)note * 2.4f);   /* each note has its own place between left and right */
+    vo->nx_pitch = snd[mt][10] ? last_pitch[mt] : (float)note;   /* PORTAMENTO: slide from the last note */
+    vo->nx_pan = fm_sinf((float)note * 2.4f);   /* each note has its own place between left and right */
     rnd = rnd * 1664525u + 1013904223u;      /* AGE: no two notes are quite in tune, up to 20 cents at 100 */
-    vo->off = (((float)(rnd >> 8) / 8388608.0f) - 1.0f) * (float)g[G_AGE] * 0.2f;
+    vo->nx_off = (((float)(rnd >> 8) / 8388608.0f) - 1.0f) * (float)g[G_AGE] * 0.2f;
     last_pitch[mt] = (float)note;
 }
 static void voice_off(int32_t note)                  /* audio interrupt: a key let go */
 {
     uint32_t i;
-    for (i = 0; i < NVOICE; i++)
-        if (vc[i].note == note && vc[i].gate && vc[i].gate_left < 0)
+    for (i = 0; i < NVOICE; i++) {
+        if (vc[i].nx_on && vc[i].nx_note == note && vc[i].nx_gate < 0)
+            vc[i].nx_gate = (int32_t)(2u * CHUNK);          /* pressed and let go inside one block */
+        else if (vc[i].note == note && vc[i].gate && vc[i].gate_left < 0)
             vc[i].gate = 0;
+    }
 }
 
 static volatile uint32_t midi_last, midi_last_port, midi_count;   /* the last message in (kept), and how many */
@@ -317,7 +409,7 @@ static void midi_in(void)                    /* audio interrupt: the packets tha
         }
         if ((st & 0xF0u) == 0x90u && d2) {
             voice_note = (int32_t)d1;
-            voice_on((int32_t)d1, d2, play_mt < 3u ? play_mt : 2u, -1);
+            voice_on((int32_t)d1, d2, play_mt < 3u ? play_mt : 2u, -1, R_LEAD);
         } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
             if (voice_note == (int32_t)d1)
                 voice_note = -1;
@@ -335,8 +427,55 @@ static float time_coef(uint32_t p)           /* one-pole step per sample for an 
 /* one analog track's sound, worked out once a block from its parameters */
 typedef struct {
     float ka, kd, kr, sus, lvl, w, r_up, r_dn, ddepth, drate, dnorm, vib_c, kres, fenv, sublvl, spread, cut, kp, gcomp;
+    float ratio[6], amp[6], dk[6], fbamt;   /* FM: each operator's frequency, loudness (a carrier's, or how far a bender bends), decay a chunk, feedback */
+    uint8_t fm, fbop, car[6], nsrc[6], src[6][5];
 } sp_t;
-static void sp_make(sp_t *o, const uint8_t *sp, float age)
+static void fm_make(sp_t *o, const uint8_t *sp, float age, uint32_t mt)   /* an FM track's operators, from its preset and its macros */
+{
+    static const float KM[6] = {0.0f, 0.414f, 0.236f, 0.587f, 0.318f, 0.732f};   /* how far METAL pushes each operator off the harmonics */
+    const fmo_t *f = &fmo[mt];
+    const fmalg_t *a = &FMALG[f->alg >> 1];
+    float bs = fm_exp2f(((float)sp[0] / 127.0f - 0.5f) * 5.0f);       /* BRIGHTNESS: how hard the benders bend, 0.18 .. 5.6 times */
+    float me = (float)sp[1] / 127.0f;                                 /* METAL */
+    float md = fm_exp2f(((float)sp[12] - 64.0f) / 127.0f * 4.0f);     /* MOD DECAY: the benders ring shorter or longer */
+    float ltot = 0.0f, cn;
+    uint32_t i, k;
+    o->fm = 1;
+    o->fbop = (f->alg & 1u) ? a->fbB : a->fbA;
+    o->fbamt = (float)sp[2] / 127.0f * (float)sp[2] / 127.0f * 0.8f;
+    for (i = 0; i < 6u; i++) {
+        float L = (float)f->lev[i] / 127.0f, tc;
+        uint32_t carrier = (a->car >> i) & 1u;
+        o->car[i] = (uint8_t)carrier;
+        o->nsrc[i] = 0;
+        for (k = i + 1u; k < 6u; k++)
+            if ((a->mods[i] >> k) & 1u)
+                o->src[i][o->nsrc[i]++] = (uint8_t)k;
+        if (carrier) {
+            o->amp[i] = L;
+            ltot += L;
+            o->ratio[i] = (float)f->ratio[i] / 256.0f;
+        } else {
+            o->amp[i] = L > 0.0f ? fm_exp2f(1.6f * fm_log2f(L)) * 1.2f * bs : 0.0f;
+            o->ratio[i] = (float)f->ratio[i] / 256.0f * (1.0f + me * KM[i]);
+        }
+        if (f->dec[i] >= 126u) {
+            o->dk[i] = 1.0f;
+        } else {
+            tc = 0.004f * fm_exp2f((float)f->dec[i] / 127.0f * 9.5f) * (carrier ? 1.0f : md);
+            o->dk[i] = fm_exp2f(-1.442695f * (float)CHUNK / (tc * 44100.0f));
+        }
+    }
+    cn = 1.0f / (ltot > 0.3f ? ltot : 0.3f);     /* the carriers add up to about one, whatever the preset */
+    for (i = 0; i < 6u; i++)
+        if (o->car[i])
+            o->amp[i] *= cn;
+    o->kres = 0.0f;
+    o->fenv = 0.0f;
+    o->gcomp = 1.0f;
+    o->cut = (float)sp[13] / 127.0f * 8.0f - age * 1.5f;                 /* DARK: octaves above 60 Hz; AGE darkens more */
+}
+static void sp_make(sp_t *o, const uint8_t *sp, float age, uint32_t mt)
 {
     o->ka = time_coef(sp[4]);
     o->kd = time_coef(sp[5]);
@@ -361,6 +500,9 @@ static void sp_make(sp_t *o, const uint8_t *sp, float age)
         o->r_dn = fm_exp2f(-det / 2400.0f);
     }
     o->gcomp = 1.0f + o->kres * 0.6f;
+    o->fm = 0;
+    if (eng[mt])
+        fm_make(o, sp, age, mt);
 }
 
 /* ------------------------------------------------------------------ drums --- */
@@ -649,16 +791,25 @@ static int32_t step_len(uint32_t s)
     return (int32_t)((s & 1u) ? 2.0f * T * (1.0f - sw) : 2.0f * T * sw);
 }
 
+static struct { uint8_t ch, t, var, vel; } dq[24];     /* the drum hits of this block, in order, and the chunk each starts in */
+static uint32_t dq_n;
 static void fire(uint32_t t, uint32_t note, uint32_t vel)
 {
     static const float GATE[3] = {0.85f, 1.9f, 0.9f};   /* how long each melodic track holds a note, in steps */
     trig_gap[t] = smp_now - last_fire[t];
     last_fire[t] = smp_now;
     trig_n[t]++;
-    if (t < NDRUM)
-        drum_trig(t, note, vel);
-    else if (t < 7u)
-        voice_on((int32_t)note, vel, t - 4u, (int32_t)(step_samples() * GATE[t - 4u]));
+    if (t < NDRUM) {
+        if (dq_n < 24u) {                    /* the drum waits for the sound pass, which starts it at this chunk */
+            dq[dq_n].ch = (uint8_t)cur_ch;
+            dq[dq_n].t = (uint8_t)t;
+            dq[dq_n].var = (uint8_t)note;
+            dq[dq_n].vel = (uint8_t)vel;
+            dq_n++;
+        }
+    } else if (t < 7u) {
+        voice_on((int32_t)note, vel, t - 4u, (int32_t)(step_samples() * GATE[t - 4u]), t - 4u);
+    }
 }
 
 static void sched(uint32_t s, int32_t base)
@@ -717,124 +868,65 @@ static void clock_stop(void)
             vc[t].gate = 0;
 }
 
-/* The sound is made in chunks of CHUNK samples: the clock, the hits, pitch, filter and the shared wobble are worked out
- * once a chunk, the oscillators and filters run every sample. AGE does four things here: the voices drift further
- * apart, the whole mix wobbles together (a slow "wow", like a tape that has been stretched, and a faster flutter), the
- * filter darkens, and the mix is saturated and hissed (the rest of the tape stage comes in milestone 5). */
-void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+/* ------------------------------------------------------------ the sound pass --- */
+static float mixl[APP_BLOCK], mixr[APP_BLOCK];       /* the first core's mix: the drums and voices 0..3 */
+static float b2l[APP_BLOCK], b2r[APP_BLOCK];         /* the second core's: voices 4..7 (nothing else writes them) */
+static float sh_c[NCH], vb_c[NCH];                   /* the shared wobble (cents) and vibrato, per chunk */
+static float dcents[NVOICE];                         /* each voice's drift in cents, this block */
+static sp_t spv[3];                                  /* each track's sound, worked out at the top of the block */
+static uint32_t blk_n;                               /* samples in this block */
+static volatile uint32_t cpu_load;                   /* the render's time as a percentage of the block's, a slow average (x10) */
+
+static void note_start(voice_t *vo)                  /* the note waiting in this voice starts now (the sound pass, at its chunk) */
 {
-    static float mixl[APP_BLOCK], mixr[APP_BLOCK];
-    static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
-    static float db1l, db2l, db1r, db2r;                 /* the drum bus's filters */
-    static float hs1, hs2, hs3, hgate;                   /* the hiss's filters, and its gate: open while sound is playing */
-    static const float DPAN_L[NDRUM] = {1.0f, 0.95f, 0.75f, 1.0f}, DPAN_R[NDRUM] = {1.0f, 0.95f, 1.0f, 0.75f};
-    sp_t spv[3];
-    float dcents[NVOICE];
-    uint32_t i, v, c, t;
-    float gain = (float)master_q12 / 4096.0f * 8300000.0f;   /* MASTER, read once a block */
-    float age = (float)g[G_AGE] / 100.0f;
-    float wow_c = 60.0f * fm_exp2f(1.6f * fm_log2f(age + 0.0001f));      /* cents, shared: age ^ 1.6 */
-    float flut_c = 10.0f * age * age;
-    float drive = 1.0f + age * 4.0f, mk = (1.0f + age * 0.8f) / drive;   /* mk: unity for quiet sounds, a little more for loud */
-    float hgate_to = 0.0f;
-    float hiss_mod = 1.0f + 0.25f * fm_sin_turns(wow1 * 0.5f) + 0.15f * fm_sin_turns(wow3);   /* the hiss breathes with the tape */
-    float hiss_amp = HISS_GAIN * fm_exp2f(2.8f * fm_log2f(age + 0.0001f));   /* age ^ 2.8: nothing at 0, barely there at 50, plain at 100 */
-    for (i = 0; i < 3u; i++)
-        sp_make(&spv[i], snd[i], age);
-    while (ev_r != ev_w) {                   /* the main loop's requests */
-        nev_t e = evq[ev_r];
-        ev_r = (uint8_t)((ev_r + 1u) & 31u);
-        if (e.kind == EV_KEY) {
-            if (e.note < 0) {
-                for (v = 0; v < NVOICE; v++)
-                    if (vc[v].gate_left < 0)
-                        vc[v].gate = 0;
-            } else if (e.vel) {
-                voice_on(e.note, e.vel, e.trk < 3u ? e.trk : 2u, -1);
-            } else {
-                voice_off(e.note);
-            }
-        } else if (e.kind == EV_AUDITION) {
-            fire(e.trk, (uint32_t)e.note, e.vel);
-        } else if (e.kind == EV_START) {
-            clock_start();
-        } else {
-            clock_stop();
-        }
-    }
-    midi_in();
-    for (i = 0; i < n; i++)
-        mixl[i] = mixr[i] = 0.0f;
-    for (v = 0; v < NVOICE; v++) {           /* each voice's drift: a random walk, one step a block */
-        voice_t *vo = &vc[v];
-        const sp_t *p = &spv[vo->mt];
-        float d;
-        rnd = rnd * 1664525u + 1013904223u;
-        vo->drift += (((float)(rnd >> 8) / 8388608.0f) - 1.0f - vo->drift) * p->drate;
-        d = vo->drift * p->dnorm;
-        dcents[v] = fm_clampf(d, -1.0f, 1.0f) * p->ddepth;
-    }
-    for (c = 0; c < n; c += CHUNK) {
-        float shared, vibs;
-        smp_now += CHUNK;
-        for (t = 0; t < NTRK; t++)           /* hits that fall in this chunk */
-            if (pend[t].left >= 0) {
-                if (pend[t].left < (int32_t)CHUNK) {     /* due within this chunk (a hit is at most one chunk, 0.7 ms, late) */
-                    fire(t, pend[t].var, pend[t].vel);
-                    pend[t].left = -1;
-                } else {
-                    pend[t].left -= (int32_t)CHUNK;
-                }
-            }
-        if (clk_run) {                       /* the clock */
-            clk_pos += (int32_t)CHUNK;
-            if (clk_pos >= clk_len) {
-                clk_pos -= clk_len;
-                gst++;
-                clk_len = step_len(gst);
-                disp_pat = cur_pat;
-                clk_step = (int32_t)gst;
-                sched(gst + 1u, clk_len - clk_pos);
+    uint32_t i;
+    vo->note = vo->nx_note;
+    vo->mt = vo->nx_mt;
+    vo->vel = vo->nx_vel;
+    vo->gate = 1;
+    vo->gate_left = vo->nx_gate;
+    vo->stage = 0;
+    vo->pitch = vo->nx_pitch;
+    vo->pan = vo->nx_pan;
+    vo->off = vo->nx_off;
+    vo->nx_on = 0;
+    for (i = 0; i < 6u; i++)
+        vo->oe[i] = 1.0f;                            /* an FM note's operators begin to ring from the top */
+}
+
+/* one voice over the whole block, into ml and mr. It touches only its own voice, the tables the control pass made
+ * (spv, sh_c, vb_c, dcents) and its output, so the two cores can each do their share at once. */
+static void voice_render(uint32_t v, float *ml, float *mr)
+{
+    voice_t *vo = &vc[v];
+    uint32_t nch = blk_n / CHUNK, c;
+    for (c = 0; c < nch; c++) {
+        const sp_t *p;
+        float inc, fc, a, amp, gl, gr, pp;
+        uint32_t j, base = c * CHUNK;
+        if (vo->nx_on && vo->nx_ch == c)
+            note_start(vo);
+        if (vo->note < 0)
+            continue;
+        p = &spv[vo->mt];
+        if (vo->gate_left > 0) {             /* a step's note: its gate closes after its length */
+            vo->gate_left -= (int32_t)CHUNK;
+            if (vo->gate_left <= 0) {
+                vo->gate_left = 0;
+                vo->gate = 0;
             }
         }
-        wow1 += 0.37f * (float)CHUNK / 44100.0f;
-        wow2 += 0.91f * (float)CHUNK / 44100.0f;
-        wow3 += 1.63f * (float)CHUNK / 44100.0f;
-        flut += 7.3f * (float)CHUNK / 44100.0f;
-        vib += 5.2f * (float)CHUNK / 44100.0f;
-        wow1 -= fm_floorf(wow1);
-        wow2 -= fm_floorf(wow2);
-        wow3 -= fm_floorf(wow3);
-        flut -= fm_floorf(flut);
-        vib -= fm_floorf(vib);
-        shared = wow_c * (0.5f * fm_sin_turns(wow1) + 0.3f * fm_sin_turns(wow2) + 0.2f * fm_sin_turns(wow3)) +
-                 flut_c * fm_sin_turns(flut);
-        vibs = fm_sin_turns(vib);
-        for (v = 0; v < NVOICE; v++) {
-            voice_t *vo = &vc[v];
-            const sp_t *p;
-            float inc, fc, a, amp, gl, gr, pp;
-            uint32_t j;
-            if (vo->note < 0)
-                continue;
-            p = &spv[vo->mt];
-            if (vo->gate_left > 0) {         /* a step's note: its gate closes after its length */
-                vo->gate_left -= (int32_t)CHUNK;
-                if (vo->gate_left <= 0) {
-                    vo->gate_left = 0;
-                    vo->gate = 0;
-                }
-            }
-            vo->pitch += ((float)vo->note - vo->pitch) * p->kp;
-            inc = 440.0f * fm_exp2f(((vo->pitch - 69.0f) * 100.0f + dcents[v] + shared + vo->off + p->vib_c * vibs) / 1200.0f) / 44100.0f;
-            fc = 60.0f * fm_exp2f(p->cut + (float)(vo->note - 60) / 24.0f + vo->env * p->fenv);
-            if (fc > 7500.0f)                /* (the filter's resonance stays stable below this) */
-                fc = 7500.0f;
-            a = 1.0f - fm_exp2f(-9.0636f * fc / 44100.0f);   /* 2 pi fc / fs, in base 2 */
-            amp = vo->vel * p->lvl * p->gcomp;
-            pp = vo->pan * p->spread;
-            gl = 0.75f * (1.0f - 0.5f * pp);
-            gr = 0.75f * (1.0f + 0.5f * pp);
+        vo->pitch += ((float)vo->note - vo->pitch) * p->kp;
+        inc = 440.0f * fm_exp2f(((vo->pitch - 69.0f) * 100.0f + dcents[v] + sh_c[c] + vo->off + p->vib_c * vb_c[c]) / 1200.0f) / 44100.0f;
+        fc = 60.0f * fm_exp2f(p->cut + (float)(vo->note - 60) / 24.0f + vo->env * p->fenv);
+        if (fc > 7500.0f)                    /* (the filter's resonance stays stable below this) */
+            fc = 7500.0f;
+        a = 1.0f - fm_exp2f(-9.0636f * fc / 44100.0f);   /* 2 pi fc / fs, in base 2 */
+        amp = vo->vel * p->lvl * p->gcomp;
+        pp = vo->pan * p->spread;
+        gl = 0.75f * (1.0f - 0.5f * pp);
+        gr = 0.75f * (1.0f + 0.5f * pp);
+        if (!p->fm) {
             for (j = 0; j < CHUNK; j++) {
                 float s1, s2, o, x, y;
                 if (vo->gate) {
@@ -866,45 +958,232 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 vo->lp1 += (x - vo->lp1) * a;
                 vo->lp2 += (vo->lp1 - vo->lp2) * a;
                 y = vo->lp2 * vo->env * amp;
-                mixl[c + j] += y * gl;
-                mixr[c + j] += y * gr;
+                ml[base + j] += y * gl;
+                mr[base + j] += y * gr;
             }
-            vo->lp1 = fm_flush(vo->lp1);
-            vo->lp2 = fm_flush(vo->lp2);
-            vo->env = fm_flush(vo->env);
-            if (!vo->gate && vo->env < 0.0003f) {
-                vo->note = -1;
-                vo->env = 0.0f;
-            }
-        }
-        {   /* the drums, summed and put through a bus low-pass (two poles) that closes as AGE rises: dull and a little furry */
-            float dl[CHUNK], dr[CHUNK], kb = lp_coef(5200.0f - 2400.0f * age);
-            uint32_t j;
-            for (j = 0; j < CHUNK; j++)
-                dl[j] = dr[j] = 0.0f;
-            for (t = 0; t < NDRUM; t++) {
-                dv_t *d = &dv[t];
-                if (!d->on)
-                    continue;
-                for (j = 0; j < CHUNK; j++) {
-                    float s = drum_sample(t, d);
-                    dl[j] += s * DPAN_L[t];
-                    dr[j] += s * DPAN_R[t];
-                }
+        } else {
+            /* FM: each operator's loudness moves in a straight line across the chunk towards where its decay has got to;
+             * an operator that is silent is not computed at all */
+            float step[6], o[6];
+            uint32_t act = 0;
+            int32_t i;
+            for (i = 0; i < 6; i++) {
+                float tg;
+                vo->oe[i] *= p->dk[i];
+                tg = p->amp[i] * vo->oe[i];
+                step[i] = (tg - vo->oa[i]) * (1.0f / (float)CHUNK);
+                if (tg > 0.00001f || vo->oa[i] > 0.00001f)
+                    act |= 1u << i;
             }
             for (j = 0; j < CHUNK; j++) {
-                db1l += (dl[j] - db1l) * kb;
-                db2l += (db1l - db2l) * kb;
-                db1r += (dr[j] - db1r) * kb;
-                db2r += (db1r - db2r) * kb;
-                mixl[c + j] += db2l;
-                mixr[c + j] += db2r;
+                float s = 0.0f, y;
+                uint32_t k;
+                if (vo->gate) {
+                    if (vo->stage == 0) {
+                        vo->env += (1.3f - vo->env) * p->ka;
+                        if (vo->env >= 1.0f) {
+                            vo->env = 1.0f;
+                            vo->stage = 1;
+                        }
+                    } else {
+                        vo->env += (p->sus - vo->env) * p->kd;
+                    }
+                } else {
+                    vo->env += (0.0f - vo->env) * p->kr;
+                }
+                for (i = 5; i >= 0; i--) {
+                    float m = 0.0f, ph;
+                    if (!((act >> i) & 1u)) {
+                        o[i] = 0.0f;
+                        continue;
+                    }
+                    for (k = 0; k < p->nsrc[i]; k++)
+                        m += o[p->src[i][k]];
+                    if (i == (int32_t)p->fbop)
+                        m += p->fbamt * (vo->fbp[0] + vo->fbp[1]) * 0.5f;
+                    ph = vo->oph[i] + inc * p->ratio[i];
+                    if (ph >= 1.0f)
+                        ph -= fm_floorf(ph);
+                    vo->oph[i] = ph;
+                    vo->oa[i] += step[i];
+                    o[i] = fm_sin_turns(ph + m) * vo->oa[i];
+                    s += p->car[i] ? o[i] : 0.0f;
+                }
+                vo->fbp[1] = vo->fbp[0];
+                vo->fbp[0] = o[p->fbop];
+                vo->phs += inc * 0.5f;
+                if (vo->phs >= 1.0f)
+                    vo->phs -= 1.0f;
+                s += fm_sin_turns(vo->phs) * p->sublvl;
+                vo->lp1 += (s - vo->lp1) * a;          /* DARK: one pole, rolls the top off */
+                y = vo->lp1 * vo->env * amp;
+                ml[base + j] += y * gl;
+                mr[base + j] += y * gr;
             }
-            db1l = fm_flush(db1l);
-            db2l = fm_flush(db2l);
-            db1r = fm_flush(db1r);
-            db2r = fm_flush(db2r);
         }
+        vo->lp1 = fm_flush(vo->lp1);
+        vo->lp2 = fm_flush(vo->lp2);
+        vo->env = fm_flush(vo->env);
+        if (!vo->gate && vo->env < 0.0003f) {
+            vo->note = -1;
+            vo->env = 0.0f;
+        }
+    }
+}
+
+static void job_hi(uint32_t arg)                     /* the second core's share (or the first, when it has none): voices 4..7 */
+{
+    uint32_t v;
+    (void)arg;
+    for (v = 4; v < NVOICE; v++)
+        voice_render(v, b2l, b2r);
+}
+
+#ifdef PLAT_HOST
+static volatile uint32_t out_hash;                   /* the host's tests: a running sum of the output, to compare two runs */
+#endif
+
+/* The sound is made in chunks of CHUNK samples: the clock, the hits, pitch, filter and the shared wobble are worked out
+ * once a chunk, the oscillators and filters run every sample. AGE does four things here: the voices drift further
+ * apart, the whole mix wobbles together (a slow "wow", like a tape that has been stretched, and a faster flutter), the
+ * filter darkens, and the mix is saturated and hissed (the rest of the tape stage comes in milestone 5). */
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+{
+    static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
+    static float db1l, db2l, db1r, db2r;                 /* the drum bus's filters */
+    static float hs1, hs2, hs3, hgate;                   /* the hiss's filters, and its gate: open while sound is playing */
+    static const float DPAN_L[NDRUM] = {1.0f, 0.95f, 0.75f, 1.0f}, DPAN_R[NDRUM] = {1.0f, 0.95f, 1.0f, 0.75f};
+    uint32_t t0 = plat_ticks24();
+    uint32_t i, v, c, t, nch = n / CHUNK, qi = 0;
+    int on2;
+    float gain = (float)master_q12 / 4096.0f * 8300000.0f;   /* MASTER, read once a block */
+    float age = (float)g[G_AGE] / 100.0f;
+    float wow_c = 60.0f * fm_exp2f(1.6f * fm_log2f(age + 0.0001f));      /* cents, shared: age ^ 1.6 */
+    float flut_c = 10.0f * age * age;
+    float drive = 1.0f + age * 4.0f, mk = (1.0f + age * 0.8f) / drive;   /* mk: unity for quiet sounds, a little more for loud */
+    float hgate_to = 0.0f;
+    float hiss_mod = 1.0f + 0.25f * fm_sin_turns(wow1 * 0.5f) + 0.15f * fm_sin_turns(wow3);   /* the hiss breathes with the tape */
+    float hiss_amp = HISS_GAIN * fm_exp2f(2.8f * fm_log2f(age + 0.0001f));   /* age ^ 2.8: nothing at 0, barely there at 50, plain at 100 */
+    /* ---- the control pass: everything that decides what is played, in order, on this core ---- */
+    blk_n = n;
+    dq_n = 0;
+    cur_ch = 0;
+    for (i = 0; i < 3u; i++)
+        sp_make(&spv[i], snd[i], age, i);
+    while (ev_r != ev_w) {                   /* the main loop's requests */
+        nev_t e = evq[ev_r];
+        ev_r = (uint8_t)((ev_r + 1u) & 31u);
+        if (e.kind == EV_KEY) {
+            if (e.note < 0) {
+                for (v = 0; v < NVOICE; v++) {
+                    if (vc[v].gate_left < 0)
+                        vc[v].gate = 0;
+                    if (vc[v].nx_on && vc[v].nx_gate < 0)
+                        vc[v].nx_gate = (int32_t)(2u * CHUNK);
+                }
+            } else if (e.vel) {
+                voice_on(e.note, e.vel, e.trk < 3u ? e.trk : 2u, -1, R_LEAD);
+            } else {
+                voice_off(e.note);
+            }
+        } else if (e.kind == EV_AUDITION) {
+            fire(e.trk, (uint32_t)e.note, e.vel);
+        } else if (e.kind == EV_START) {
+            clock_start();
+        } else {
+            clock_stop();
+        }
+    }
+    midi_in();
+    for (v = 0; v < NVOICE; v++) {           /* each voice's drift: a random walk, one step a block */
+        voice_t *vo = &vc[v];
+        const sp_t *p = &spv[vo->mt];
+        float d;
+        rnd = rnd * 1664525u + 1013904223u;
+        vo->drift += (((float)(rnd >> 8) / 8388608.0f) - 1.0f - vo->drift) * p->drate;
+        d = vo->drift * p->dnorm;
+        dcents[v] = fm_clampf(d, -1.0f, 1.0f) * p->ddepth;
+    }
+    for (c = 0; c < nch; c++) {
+        cur_ch = c;
+        smp_now += CHUNK;
+        for (t = 0; t < NTRK; t++)           /* hits that fall in this chunk */
+            if (pend[t].left >= 0) {
+                if (pend[t].left < (int32_t)CHUNK) {     /* due within this chunk (a hit is at most one chunk, 0.7 ms, late) */
+                    fire(t, pend[t].var, pend[t].vel);
+                    pend[t].left = -1;
+                } else {
+                    pend[t].left -= (int32_t)CHUNK;
+                }
+            }
+        if (clk_run) {                       /* the clock */
+            clk_pos += (int32_t)CHUNK;
+            if (clk_pos >= clk_len) {
+                clk_pos -= clk_len;
+                gst++;
+                clk_len = step_len(gst);
+                disp_pat = cur_pat;
+                clk_step = (int32_t)gst;
+                sched(gst + 1u, clk_len - clk_pos);
+            }
+        }
+        wow1 += 0.37f * (float)CHUNK / 44100.0f;
+        wow2 += 0.91f * (float)CHUNK / 44100.0f;
+        wow3 += 1.63f * (float)CHUNK / 44100.0f;
+        flut += 7.3f * (float)CHUNK / 44100.0f;
+        vib += 5.2f * (float)CHUNK / 44100.0f;
+        wow1 -= fm_floorf(wow1);
+        wow2 -= fm_floorf(wow2);
+        wow3 -= fm_floorf(wow3);
+        flut -= fm_floorf(flut);
+        vib -= fm_floorf(vib);
+        sh_c[c] = wow_c * (0.5f * fm_sin_turns(wow1) + 0.3f * fm_sin_turns(wow2) + 0.2f * fm_sin_turns(wow3)) +
+                  flut_c * fm_sin_turns(flut);
+        vb_c[c] = fm_sin_turns(vib);
+    }
+    /* ---- the sound pass ---- */
+    for (i = 0; i < n; i++)
+        mixl[i] = mixr[i] = b2l[i] = b2r[i] = 0.0f;
+    on2 = cores_now() == 2 && plat_cpu2_run(job_hi, 0);    /* voices 4..7 go to the second core, if it takes them */
+    for (c = 0; c < nch; c++) {              /* the drums, summed and put through a bus low-pass (two poles) that closes as AGE rises: dull and a little furry */
+        float dl[CHUNK], dr[CHUNK], kb = lp_coef(5200.0f - 2400.0f * age);
+        uint32_t j;
+        while (qi < dq_n && dq[qi].ch == c) {    /* the hits that start in this chunk */
+            drum_trig(dq[qi].t, dq[qi].var, dq[qi].vel);
+            qi++;
+        }
+        for (j = 0; j < CHUNK; j++)
+            dl[j] = dr[j] = 0.0f;
+        for (t = 0; t < NDRUM; t++) {
+            dv_t *d = &dv[t];
+            if (!d->on)
+                continue;
+            for (j = 0; j < CHUNK; j++) {
+                float s = drum_sample(t, d);
+                dl[j] += s * DPAN_L[t];
+                dr[j] += s * DPAN_R[t];
+            }
+        }
+        for (j = 0; j < CHUNK; j++) {
+            db1l += (dl[j] - db1l) * kb;
+            db2l += (db1l - db2l) * kb;
+            db1r += (dr[j] - db1r) * kb;
+            db2r += (db1r - db2r) * kb;
+            mixl[c * CHUNK + j] += db2l;
+            mixr[c * CHUNK + j] += db2r;
+        }
+        db1l = fm_flush(db1l);
+        db2l = fm_flush(db2l);
+        db1r = fm_flush(db1r);
+        db2r = fm_flush(db2r);
+    }
+    for (v = 0; v < 4u; v++)                 /* voices 0..3 */
+        voice_render(v, mixl, mixr);
+    if (!on2 || plat_cpu2_wait() != 0)       /* the second core did not take the job, or dropped it: do it here */
+        job_hi(0);
+    for (i = 0; i < n; i++) {
+        mixl[i] += b2l[i];
+        mixr[i] += b2r[i];
     }
     for (v = 0; v < NVOICE; v++)
         if (vc[v].note >= 0)
@@ -926,6 +1205,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
          * flatten and grow harmonics; a little makeup keeps the level */
         lr[2 * i] = (int32_t)((fm_tanhf(mixl[i] * drive) * mk + h) * gain_now);
         lr[2 * i + 1] = (int32_t)((fm_tanhf(mixr[i] * drive) * mk + h * 0.8f) * gain_now);
+#ifdef PLAT_HOST
+        out_hash = out_hash * 31u + (uint32_t)lr[2 * i] + 7u * (uint32_t)lr[2 * i + 1];
+#endif
+    }
+    {   /* the render's time against the block's (5805 us = 139320 ticks), averaged slowly */
+        int32_t used = (int32_t)((float)(plat_ticks24() - t0) * (1000.0f / 139320.0f));   /* tenths of a percent */
+        cpu_load = (uint32_t)((int32_t)cpu_load + (used - (int32_t)cpu_load) / 16);
     }
 }
 
@@ -945,6 +1231,7 @@ void app_panic(void)
         vc[v].env = 0.0f;
         vc[v].gate = 0;
         vc[v].gate_left = 0;
+        vc[v].nx_on = 0;
     }
 }
 
@@ -974,6 +1261,7 @@ void app_init(void)
 {
     steps_init();
     globals_init();
+    plat_cpu2_set(1);                        /* the second core, if it answers; else the render does all of it (cores_now) */
     preset_load(0, 2);
     preset_load(1, 1);
     settings_load();
@@ -1089,7 +1377,7 @@ static const page_t *pages_of(int32_t scr)
 {
     switch (scr) {
     case SC_SOUND:
-        return ui.trk < 4 ? DRUM_PG : SOUND_PG;
+        return ui.trk < 4 ? DRUM_PG : eng[ui.mtrk] ? SOUND_PG_FM : SOUND_PG;
     case SC_FX:
         return FX_PG;
     case SC_GLO:
@@ -1108,7 +1396,7 @@ static uint8_t *par_ptr(int32_t scr, int32_t pg, int32_t i)
     case SC_FX:
         return pg == 0 ? &snd[ui.mtrk][16 + i] : &g[G_FX0 + i];
     case SC_GLO:
-        return pg == 0 ? &g[i] : &g[G_TDRIFT + i];
+        return pg == 0 ? &g[i] : pg == 1 ? &g[G_TDRIFT + i] : &g[G_CORES];
     case SC_SCALE:
         return &g[G_ROOT + i];
     default:
@@ -1453,8 +1741,33 @@ static void encoder_turn(uint32_t k, int32_t e)
         } else {
             app_say("SELECT", "SOON");
         }
-    } else if (k == EN_ALGO) {
-        app_say("ENGINE", "FM SOON");
+    } else if (k == EN_ALGO) {                   /* ANALOG, then FM algorithm 1 to 32: one row of positions */
+        if (!is_melodic(ui.trk)) {
+            app_say("ENGINE", ui.trk < 4 ? "DRUMS" : "SOON");
+        } else {
+            int32_t mt = ui.mtrk;
+            char t[12] = "FM ";
+            if (!eng[mt]) {
+                if (e > 0) {                     /* to FM: its last preset, from its first algorithm on */
+                    preset_load(mt, last_pre[1][mt]);
+                    int_text(fmo[mt].alg + 1, t + 3);
+                    app_say("ENGINE", t);
+                } else {
+                    app_say("ENGINE", "ANALOG");
+                }
+            } else if (e < 0 && (int32_t)fmo[mt].alg + e < 0) {   /* below algorithm 1: back to analog */
+                preset_load(mt, last_pre[0][mt]);
+                app_say("ENGINE", "ANALOG");
+            } else {
+                fmo[mt].alg = (uint8_t)clamp((int32_t)fmo[mt].alg + e, 0, 31);
+                int_text(fmo[mt].alg + 1, t + 3);
+                app_say("ALGORITHM", t);
+            }
+            if (mt == 2) {                       /* MELODY's preset is what SAVE keeps for now */
+                set.wave = pre[2];
+                set_dirty = 1;
+            }
+        }
     } else if (k == EN_PRESET) {
         char t[8];
         if (ui.scr == SC_HOME) {
@@ -1781,16 +2094,45 @@ static void draw_params(void)
             text_cat(t, TRK_NAME[ui.mtrk + 4]);
             text_cat(t, " ");
             text_cat(t, PRESET[pre[ui.mtrk]].name);
+            if (eng[ui.mtrk]) {
+                char n[12];
+                text_cat(t, " FM");
+                int_text(fmo[ui.mtrk].alg + 1, n);
+                text_cat(t, n);
+            }
             text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
         }
     }
-    if (!pg->n) {                            /* a page that is only SOON */
-        text_c(120, 84, &FONT_L, "SOON", C_MUSTARD);
-        text_c(120, 122, &FONT_XS, "THE RENDER LOAD, MEASURED, ARRIVES WITH", C_MUTE);
-        text_c(120, 134, &FONT_XS, "MILESTONE 3 (THE SECOND CORE)", C_MUTE);
+    if (ui.scr == SC_GLO && ui.page == 2) {  /* the CPU page: the render, as the host or the unit measures it */
+        uint32_t nv = 0, k;
+        char n[12];
+        for (k = 0; k < NVOICE; k++)
+            nv += vc[k].note >= 0;
+        t[0] = 0;
+        text_cat(t, "CORES IN USE ");
+        int_text(cores_now(), n);
+        text_cat(t, n);
+        text_c(120, 86, &FONT_XS, t, C_TEXT);
+        t[0] = 0;
+        text_cat(t, "VOICES SOUNDING ");
+        int_text((int32_t)nv, n);
+        text_cat(t, n);
+        text_cat(t, cores_now() == 2 ? " OF 8" : " OF 6");
+        text_c(120, 100, &FONT_XS, t, C_TEXT);
+        t[0] = 0;
+        text_cat(t, "RENDER LOAD ");
+        int_text((int32_t)(cpu_load / 10u), n);
+        text_cat(t, n);
+        text_cat(t, "." );
+        int_text((int32_t)(cpu_load % 10u), n);
+        text_cat(t, n);
+        text_cat(t, "% OF A BLOCK");
+        text_c(120, 114, &FONT_XS, t, C_TEXT);
+        text_c(120, 134, &FONT_XS, "THE LOAD IS THE EMULATOR'S HOST,", C_MUTE);
+        text_c(120, 146, &FONT_XS, "NOT THE UNIT'S (NOT MEASURED YET).", C_MUTE);
         build_text(t);
-        text_c(120, 160, &FONT_XS, "BUILD", C_MUTE);
-        text_c(120, 172, &FONT_B, t, C_MUSTARD);
+        text_c(120, 162, &FONT_XS, "BUILD", C_MUTE);
+        text_c(120, 174, &FONT_B, t, C_MUSTARD);
     }
     for (i = 0; i < pg->n; i++) {
         const par_t *p = &pg->p[i];
@@ -2032,9 +2374,24 @@ int app_expect(const char *what, int *got)
         *got = drum[(what[4] - '0') & 3][(what[5] - '0') & 3];
     else if (!strcmp(what, "voices")) {      /* voices sounding */
         for (i = 0; i < NVOICE; i++)
-            n += vc[i].note >= 0;
+            n += vc[i].note >= 0 || vc[i].nx_on;
         *got = (int)n;
-    } else
+    } else if (!strncmp(what, "res", 3)) {   /* resN: voices sounding in reserve N (0 BASS, 1 CHORDS, 2 MELODY, 3 LEAD) */
+        uint32_t r = (uint32_t)atoi(what + 3) & 3u, k;
+        for (k = 0; k < RES_N[r]; k++)
+            n += vc[RES_SLOT[r][k]].note >= 0;
+        *got = (int)n;
+    } else if (!strcmp(what, "eng"))         /* the selected melodic track's engine, 0 analog 1 FM */
+        *got = eng[ui.mtrk];
+    else if (!strcmp(what, "alg"))           /* its FM algorithm, 1..32 */
+        *got = fmo[ui.mtrk].alg + 1;
+    else if (!strcmp(what, "cores"))         /* cores the render is using */
+        *got = cores_now();
+    else if (!strcmp(what, "load"))          /* the render's load, tenths of a percent of a block */
+        *got = (int)cpu_load;
+    else if (!strcmp(what, "hash"))          /* a running sum of the output: two runs that sound alike have the same */
+        *got = (int)out_hash;
+    else
         return 0;
     return 1;
 }

@@ -1,6 +1,6 @@
 # Pirogue: progress
 
-Last updated: 2026-12-11 (milestone 1).
+Last updated: 2026-12-11 (milestone 3).
 
 ## Setup: done
 
@@ -50,7 +50,7 @@ Only the octave and the MELODY track's preset, in the template's 8-byte settings
 
 Firmware builds, all checks ok: 102,944 B of flash, 40,788 B of 98,304 B RAM (up from 28 KB because of the patterns). `fm1.toml`'s `screenshot` path now points at `app/docs/img/screen-playing.png` (it was relative to the wrong folder).
 
-## Milestone 2 (Sequencer and drums): built, waiting for Ashveen's ears
+## Milestone 2 (Sequencer and drums): done (Ashveen heard it and loved the starter beat and the DUST drums)
 
 **The clock.** It counts samples inside the audio code, so the beat does not wobble with the screen. At 90 BPM a sixteenth note is 7350 samples. SWING delays every second step (58% means a pair of steps is split 58/42). Each step looks one step ahead, so a nudge (TIMING, plus or minus 50% of a step) can place a hit early or late. PROBABILITY is rolled once when the hit is scheduled. TIMING DRIFT (GLOBAL, MORE) adds a random lateness that grows with AGE, so a worn tape plays a little looser. A hit lands within one 32-sample chunk (0.7 ms) of its exact time.
 
@@ -89,9 +89,40 @@ Firmware image 117,860 B, RAM .data+.bss 41,804 B of 98,304, pool 73,816 B of 34
 - The kit is called DUST, and PRESET on a drum track says so. More kits arrive in milestone 9.
 - Playing hits are fired at 32-sample resolution, so two hits meant to be together can be up to 0.7 ms apart.
 
-## Next: milestone 3 (FM engine, voice reserves, second core)
+## Milestone 3 (FM engine, voice reserves, second core): built, waiting for Ashveen's ears
 
-Begin with a plan and wait for the go-ahead.
+**The pool.** Eight melodic voices, each reserved for a track: BASS 1, CHORDS 4, MELODY 2, LIVE LEAD 1. A track takes a free voice of its own reserve, else the quietest one that is already letting go, else its oldest; it never touches another reserve. The keys (and MIDI in) are now the LIVE LEAD: one voice, the last key wins, and it plays the selected track's sound. Before this the keys shared six voices with the song and could cut it off. CHORDS still plays single notes (chord mode is milestone 4), but its four voices are reserved and tested.
+
+**The FM engine is my own** (nothing ported from Felucca, so `LICENSING.md` is unchanged). Six operators; an operator is a sine wave, and the ones that are not carriers (the sounding ones) bend the phase of the carriers or of each other. There are 16 wirings (one tall stack, pairs, fans, a bank of six added sines and so on) and a feedback choice for each, which makes 32 algorithms. Each operator has a frequency ratio, a level and its own ring time, so a modulator can die away quickly while its carrier rings on. On the SOUND screen an FM track shows BRIGHTNESS (how hard the benders bend), METAL (pushes the benders off the harmonics: more bell), FEEDBACK, LEVEL; the same ENV and LFO pages as analog; and a TONE page of MOD DECAY, DARK (a one-pole low-pass, which AGE closes further), SUB and SPREAD. The per-voice drift, the per-note tuning error and AGE's wobble work on FM voices exactly as on analog ones. Four FM presets for now (the library is milestone 9): MUSIC BOX (preset 5), LOFT EP (6), SCHOOL BELL (7), ROUND BASS (8). They follow the four analog presets in the PRESET knob.
+
+**ALGO knob.** One row of positions: ANALOG, then FM algorithm 1 to 32. Turning right from analog goes to the track's last FM preset; turning left below algorithm 1 goes back to the last analog preset. The track's engine, preset and algorithm are shown at the top right of the SOUND screen (for example `MELODY SCHOOL BELL FM3`).
+
+**The second core.** The render is now two passes. The control pass (events, the clock, which voice gets which note and from which 32-sample chunk, the shared wobble) runs on the first core. The sound pass renders the drums and voices 0 to 3 on the first core, and voices 4 to 7 as a job on the second core, into a buffer of its own; the first core waits and adds the two. If the second core does not start or drops a job, the first core does the job itself (`cpu2_fallback = true`). The drums now start on their chunk from a short queue, the way voices do. A note that starts inside a block starts at its own chunk, so timing is as before (within 0.7 ms).
+
+**One core.** On one core the pool is capped at six voices: BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1 (the 4th CHORDS and 2nd MELODY voices are not handed out). In the starter beat the pad's tails overlap the next bar's pad notes from the second bar on, so on one core the oldest pad tail is cut when a fourth is wanted. Everything else is the same.
+
+**The CPU page** (GLOBAL, page 3) now has a CORES switch (2 or 1; for comparing, not saved) and shows the cores in use, the voices sounding and the render's load as a share of a block. In the emulator that load is the host computer's, not the unit's: the real load can only be measured on the unit, and nothing here is installed on hardware.
+
+### What I checked
+- Starter beat against a recording of the same 15 seconds from milestone 2: peak 3757 against 3773, level (rms) 1376 against 1368, brightness 0.048 against 0.046. The notes sit in different voice slots, so it is not bit for bit, but it is the same sound.
+- FM notes measured in the host (F4, 349 Hz, AGE 50): MUSIC BOX has partials at 1, 3 and 5 times the note plus a few inharmonic ones from METAL, and falls 20 dB in about 0.9 s; SCHOOL BELL has its minor third (412 Hz) and rings for seconds; LOFT EP swells slightly as the bend dies (a property of FM, kept); ROUND BASS has its sub octave at 174 Hz.
+- On the host, a full pool of FM voices takes about 1.5 times the render time of the same pool in analog (0.3% against 0.2% of real time, a host number).
+
+### Tests
+`app/tests/voices.txt` (new): the starter beat's output hash on two cores; a CHORDS flood holding at exactly four voices while BASS, the LEAD and everything else are untouched; the LEAD playing over the full song; FM preset loading; the ALGO knob; every one of the 32 algorithms sounding and none clipping. `app/tests/cores1.txt` (new): the same hash with one core (equal to the two-core one: the first 3.7 s of the starter beat are sample for sample the same), and CHORDS holding at three voices. `skeleton.txt`: two changes that follow from this milestone's decisions: ALGO is the engine now (it used to say FM SOON), and the keys are one voice (the six-voice polyphony check is gone). `screens.txt` takes two more pictures (the FM pages). `basic.txt`, `companion.txt` and `sequencer.txt` are untouched.
+
+### Build
+Firmware image 124,596 B, RAM .data+.bss 48,956 B of 98,304, pool 73,816 B of 344,064; all size and register checks pass, and "the second core" is listed among the built-in parts. `fm1.toml` gets `cpu2 = true` and `cpu2_fallback = true`.
+
+### Known gaps
+- Nothing here has run on a second core for real (the host runs the job inline), so the split's actual speed-up is unknown until someone measures on the unit.
+- A voice that is stolen while it sounds starts its new note without a fade; the envelope carries on from where it was, so there is no click, but an FM note that was ringing out restarts its operators from the top.
+- The keys are mono (spec: LIVE LEAD is mono). MIDI in plays the same single voice for now.
+- BROADCAST has no sound yet; chord mode, scales and REC are milestone 4.
+
+## Next: milestone 4 (Chords and the live lead)
+
+Begin with a plan and wait for the go-ahead. Remember Ashveen's note on AGE (above about 80 is almost unusable): milestone 5 is where to fix it.
 
 ## Ashveen must do by hand
 
