@@ -9,11 +9,14 @@ is synthesized, with no samples in v1.
 
 `docs/SPEC.md` is the plan. `docs/PROGRESS.md` is the current state. Read both at the start of a session.
 
+`docs/BOC_NOTES.md` holds the notes on the Boards of Canada sound that guide Pirogue's taste. Read it whenever a decision
+about sound or style must be made: presets, kits, the AGE curve, effects, default settings, scales and chords, demo patterns.
+
 ## Layout
 
 - `base/`: fm1-base (github.com/charlesvestal/fm1-base), a git submodule pinned to one commit. Its own submodule is `base/bsp`.
 - `app/`: Pirogue itself (started from `base/template/`): `app.c`, `app.h`, `fm1.toml`, `words.tsv`, `tests/`, `docs/`.
-- `docs/`: `SPEC.md`, `PROGRESS.md`.
+- `docs/`: `SPEC.md`, `PROGRESS.md`, `BOC_NOTES.md`.
 - `scripts/`: `cloud_setup.sh` (installs the tools on a fresh machine), `publish_emulator.sh`.
 - `LICENSE` (GPL-3.0), `LICENSING.md` (third-party and ported code).
 
