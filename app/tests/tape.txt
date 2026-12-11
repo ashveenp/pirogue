@@ -4,13 +4,6 @@ expect wow 50
 expect flutter 50
 expect filter 50
 expect sat 50
-# HOME's K1 is TEMPO now (it was AGE)
-turn K1 3
-wait 30
-expect tempo 93
-turn K1 -3
-wait 30
-expect tempo 90
 # the TAPE page is the second page of GLOBAL; the four knobs are WOW, FLUTTER, FILTER, SAT, five to a click
 tap GLO
 wait 30

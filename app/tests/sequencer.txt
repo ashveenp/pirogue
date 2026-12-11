@@ -51,9 +51,13 @@ expect clock -1
 wait 7000
 expect voices 0
 # --- swing 50 is straight: step 8 to step 11 is three equal steps (22050) minus the 294 nudge
+tap GLO
+wait 30
 turn K2 -8
 wait 30
 expect swing 50
+tap HOME
+wait 30
 tap PLAY
 wait 1950
 expect gap0 >21700

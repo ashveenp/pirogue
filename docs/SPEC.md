@@ -156,7 +156,7 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | SELECT | page / parameter group | same |
 | ALGORITHM | engine (FM / analog) or FM algorithm | same |
 | PRESETS | preset of the selected track; on HOME: pattern | same |
-| KNOB 1..4 | the current page's four parameters; HOME: tempo, swing, echo send, reverb send | per-step values while a step is held |
+| KNOB 1..4 | the current page's parameters (HOME has no knobs; tempo and swing are on GLO, sends on FX) | per-step values while a step is held |
 | MASTER | volume (platform) | same |
 
 Key velocity and pressure (`APP_TOUCH`) are used for the LIVE LEAD and for REC.
@@ -166,7 +166,7 @@ Key velocity and pressure (`APP_TOUCH`) are used for the LIVE LEAD and for REC.
 All 240 × 240, dark background, a faded 70s palette (warm browns, mustard, dusty teal, faded orange), soft text.
 
 - **HOME:** PIROGUE, transport state, tempo, current pattern and song position, 8 track lanes as small step rows
-  with the playhead, the four tape controls as small bars, the four knob assignments at the bottom.
+  with the playhead. Nothing else: no knobs on HOME.
 - **STEP:** the selected track's 16 steps large, with note or chord labels and probability shown as dimming; the
   held step's values when editing.
 - **TRACK SOUND (EDIT / ENV / LFO):** the parameter pages of the selected track, four values per page.

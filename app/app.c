@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.4"
+#define APP_REV "M3.5"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -50,7 +50,7 @@ static uint8_t set_dirty;                /* changed since the last save: SAVE is
 #define NSTEP 16
 #define NPRESET 8                        /* 0..3 analog, 4..7 FM */
 #define NSND 20                          /* a melodic track's parameters: 16 for the sound (four pages), 4 for the sends */
-#define NG 21                            /* the global parameters */
+#define NG 19                            /* the global parameters */
 
 static const char *const TRK_NAME[NTRK] = {"KICK", "SNARE", "HATS", "PERC", "BASS", "CHORDS", "MELODY", "BROADCAST"};
 static const char *const TRK_SHORT[NTRK] = {"KICK", "SNRE", "HATS", "PERC", "BASS", "CHRD", "MELO", "BCST"};
@@ -120,7 +120,7 @@ enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_SCALE, SC
 static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "SCALE", "ARP"};
 static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 4, 1, 1, 1, 1};
 enum { G_TEMPO, G_SWING, G_DAGE, G_WOW, G_FLUT, G_FILT, G_SAT, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 14, G_SCALE,
-       G_FOLLOW, G_CHORD, G_ECHO, G_REVERB, G_CORES };
+       G_FOLLOW, G_CHORD, G_CORES };
 
 /* the four analog presets every melodic track can load, in the order of the pages: DETUNE CUTOFF WAVE LEVEL, ATTACK
  * DECAY SUSTAIN RELEASE, DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, FILTER ENV RESONANCE SUB SPREAD, then the sends
@@ -262,7 +262,7 @@ static void steps_init(void)
 
 static void globals_init(void)
 {
-    static const uint8_t D[NG] = {90, 58, 30, 50, 50, 50, 50, 10, 1, 0, 50, 50, 50, 50, 0, 1, 0, 0, 20, 35, 2};   /* the four tape controls at 50 sound as the old AGE 50 did, less its hiss */
+    static const uint8_t D[NG] = {90, 58, 30, 50, 50, 50, 50, 10, 1, 0, 50, 50, 50, 50, 0, 1, 0, 0, 2};   /* the four tape controls at 50 sound as the old AGE 50 did, less its hiss */
     uint32_t i;
     for (i = 0; i < NG; i++)
         g[i] = D[i];
@@ -1404,12 +1404,6 @@ static void par_text(const par_t *p, uint32_t v, char *b)
     }
 }
 
-/* the home screen's four knobs */
-static const struct {
-    const char *name;
-    uint8_t idx, lo, hi;
-} HOME_K[4] = {{"TEMPO", G_TEMPO, 40, 160}, {"SWING", G_SWING, 50, 75}, {"ECHO", G_ECHO, 0, 100}, {"REVERB", G_REVERB, 0, 100}};
-
 static void screen_text(char *t)             /* the whole screen in words, for a screen reader */
 {
     char v[24];
@@ -1424,13 +1418,13 @@ static void screen_text(char *t)             /* the whole screen in words, for a
     text_cat(t, TRK_NAME[ui.trk]);
     text_cat(t, ". ");
     if (ui.scr == SC_HOME) {
-        for (i = 0; i < 4u; i++) {
-            text_cat(t, HOME_K[i].name);
-            text_cat(t, " ");
-            int_text(g[HOME_K[i].idx], v);
-            text_cat(t, v);
-            text_cat(t, ". ");
-        }
+        text_cat(t, "TEMPO ");
+        int_text(g[G_TEMPO], v);
+        text_cat(t, v);
+        text_cat(t, ". PATTERN ");
+        int_text(ui.pat + 1, v);
+        text_cat(t, v);
+        text_cat(t, ". ");
     } else if (pages_of(ui.scr)) {
         const page_t *pg = &pages_of(ui.scr)[ui.page];
         text_cat(t, pg->name);
@@ -1580,13 +1574,8 @@ static void knob_turn(int32_t knob, int32_t e)   /* K1..K4 */
         step_turn(knob, e);
         return;
     }
-    if (ui.scr == SC_HOME) {
-        uint8_t *v = &g[HOME_K[knob].idx];
-        char t[8];
-        int32_t lo = HOME_K[knob].lo;
-        *v = (uint8_t)clamp((int32_t)*v + e * knob_step(lo, HOME_K[knob].hi), lo, HOME_K[knob].hi);
-        int_text(*v, t);
-        app_say(HOME_K[knob].name, t);
+    if (ui.scr == SC_HOME) {                 /* HOME keeps clean: its knobs do nothing (tempo and swing are on GLOBAL, sends on FX) */
+        return;
     } else if (pages_of(ui.scr) && knob < pages_of(ui.scr)[ui.page].n) {
         param_turn(&pages_of(ui.scr)[ui.page].p[knob], par_ptr(ui.scr, ui.page, knob), e);
     } else {
@@ -1984,10 +1973,10 @@ static void draw_home(uint32_t now)
     build_text(t);
     text_r(232, 33, &FONT_XS, t, C_MUTE);
     for (i = 0; i < NTRK; i++) {             /* the lanes */
-        int32_t y = 47 + (int32_t)i * 15;
+        int32_t y = 47 + (int32_t)i * 19;
         cv_text(8, y - 1, &FONT_XS, TRK_SHORT[i], i == ui.trk ? C_TEXT : C_MUTE);
         if (i == ui.trk)
-            cv_rect(2, y + 2, 3, 8, TRK_COL[i]);
+            cv_rect(2, y + 2, 3, 10, TRK_COL[i]);
         for (s = 0; s < NSTEP; s++) {
             const step_t *st = &pat[ui.pat][i][s];
             uint16_t c = st->on ? mix565(C_BG, TRK_COL[i], 45 + st->prob * 55 / 100) : C_RULE;
@@ -1995,19 +1984,13 @@ static void draw_home(uint32_t now)
                 c = mix565(C_BG, C_RULE, 35);
             else if ((int32_t)s == playhead_of((int32_t)i))
                 c = st->on ? C_TEXT : C_MUTE;
-            cv_rect(46 + (int32_t)s * 12, y, 10, 11, c);
+            cv_rect(46 + (int32_t)s * 12, y, 10, 14, c);
         }
     }
     t[0] = 0;
     text_cat(t, "TRACK ");
     text_cat(t, TRK_NAME[ui.trk]);
-    text_r(232, 172, &FONT_XS, t, TRK_COL[ui.trk]);
-    for (i = 0; i < 4u; i++) {               /* the four HOME knobs, small and round */
-        int32_t cx = 32 + (int32_t)i * 58;
-        int_text(g[HOME_K[i].idx], t);
-        draw_knob(cx, 203, 0, g[HOME_K[i].idx], HOME_K[i].lo, HOME_K[i].hi, 1, t);
-        text_c(cx, 222, &FONT_XS, HOME_K[i].name, C_MUTE);
-    }
+    text_r(232, 214, &FONT_XS, t, TRK_COL[ui.trk]);
 }
 
 static void draw_step(void)
@@ -2367,10 +2350,6 @@ int app_expect(const char *what, int *got)
         *got = g[G_TEMPO];
     else if (!strcmp(what, "swing"))
         *got = g[G_SWING];
-    else if (!strcmp(what, "echo"))
-        *got = g[G_ECHO];
-    else if (!strcmp(what, "reverb"))
-        *got = g[G_REVERB];
     else if (!strcmp(what, "cutoff"))        /* the selected melodic track's sound */
         *got = snd[ui.mtrk][1];
     else if (!strncmp(what, "snd", 3))       /* sndN: the selected melodic track's parameter N (page order) */

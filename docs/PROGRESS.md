@@ -137,6 +137,10 @@ Asked for by Ashveen after listening to M3.0. There is no AGE knob any more and 
 
 Every parameter is now drawn as a round knob in the same style: a continuous thick arc over 270 degrees (from the bottom left, over the top, to the bottom right) with round ends, a dark track behind it, the filled part in teal and the number in the middle. K1 and K2 sit on top, K3 and K4 below, on every parameter page (sound pages of all tracks and the drums, FX, TAPE, SCALE, TIME, MORE, CPU). A choice of words (the scale page) puts the word under the name. Unbuilt parameters are dim with an orange SOON tag. A page that has no neighbours hides its tab bar. HOME has four small knobs of the same style (TEMPO, SWING, ECHO, REVERB) and no longer shows the tape values. The CPU page keeps its text to the right of the CORES knob. Only the drawing changed; all 8 test scripts pass and the firmware builds.
 
+## Revision 3.5: a clean HOME
+
+HOME no longer has knobs. Its eight lanes are taller, and it shows the tempo, the pattern, the build stamp and the selected track. Tempo and swing are on GLOBAL (TIME page). The echo and reverb sends are on FX (SENDS page, per melodic track, not built yet). The two global echo and reverb values that only HOME used are gone. Tests changed because of this decision: `skeleton.txt` (HOME knobs do nothing), `tape.txt` (HOME K1 check removed), `sequencer.txt` (swing is set on GLOBAL), `basic.txt` (the screen reader's HOME line is now TEMPO and PATTERN). All 8 scripts pass.
+
 ## Next: milestone 4 (Chords and the live lead)
 
 Begin with a plan and wait for the go-ahead. Remember Ashveen's note on AGE (above about 80 is almost unusable): milestone 5 is where to fix it.

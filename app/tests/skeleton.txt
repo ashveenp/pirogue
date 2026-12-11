@@ -11,8 +11,6 @@ expect sat 50
 expect tdrift 10
 expect tempo 90
 expect swing 58
-expect echo 20
-expect reverb 35
 expect mode 0
 # --- every screen button
 tap EDIT
@@ -78,24 +76,14 @@ expect tempo 100
 turn K1 -10
 wait 30
 expect tempo 90
-# --- the four knobs on HOME: TEMPO, SWING, ECHO, REVERB
+# --- HOME keeps clean: its knobs do nothing
 tap HOME
 wait 30
-turn K1 1
+turn K1 5
 turn K2 -3
-turn K3 2
-turn K4 -2
-wait 30
-expect tempo 91
-expect swing 55
-expect echo 30
-expect reverb 25
-turn K2 -50
-wait 30
-expect swing 50
-turn K1 -1
 wait 30
 expect tempo 90
+expect swing 58
 # --- SELECT on HOME picks the track; MELODY, CHORDS, ... wraps round
 turn SELECT -1
 wait 30
