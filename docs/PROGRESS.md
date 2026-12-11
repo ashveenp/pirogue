@@ -13,13 +13,12 @@ Last updated: 2026-12-11 (setup session).
 ## What works
 
 - Firmware builds as Pirogue: `app/build/pirogue.fwsc`, 88,540 B of flash, 27,972 B of 98,304 B RAM, all build checks ok. Not installed anywhere.
-- Host simulator builds. `companion.txt` and `screens.txt` pass.
+- Host simulator builds. `basic.txt`, `companion.txt` and `screens.txt` all pass.
 - Browser emulator builds and loads. Published to the `gh-pages` branch: https://ashveenp.github.io/pirogue/emu/ (works once Pages is switched on, see below).
 
-## Open problem
+## Test change made on purpose
 
-- `app/tests/basic.txt` fails, and only because of choices made in this setup: it expects the name TEMPLATE and checks Bluetooth, which Pirogue turns off.
-  The fix is to edit that test (one name, and the Bluetooth sections removed). It was not done without Ashveen's agreement. Start the next session by deciding this.
+- `app/tests/basic.txt` was adapted for Pirogue with Ashveen's agreement: it now expects the name PIROGUE, and the template's Bluetooth checks are removed because `ble = false`. All three test scripts pass.
 
 ## Next: milestone 1 (Skeleton)
 
@@ -31,4 +30,3 @@ Begin with a plan and wait for the go-ahead.
 1. Switch on GitHub Pages (Settings, Pages, deploy from branch `gh-pages`, folder `/ (root)`), then open https://ashveenp.github.io/pirogue/emu/.
 2. Paste `scripts/cloud_setup.sh` into the cloud environment's setup script, so new sessions start with the tools installed.
 3. Keep `pkgman.jieliapp.com`, `jl-update.oss-cn-shenzhen.aliyuncs.com` and `gitee.com` in the environment's allowed domains.
-4. Decide about `app/tests/basic.txt` (above).
