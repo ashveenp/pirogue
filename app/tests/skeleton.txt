@@ -110,6 +110,10 @@ expect pattern 2
 turn PRESET -5
 wait 30
 expect pattern 0
+# pattern 1 holds the starter beat; the checks below want an empty one
+turn PRESET 1
+wait 30
+expect pattern 1
 # --- the sound pages edit the selected melodic track (CHORDS: its own preset, WARM PAD = 1)
 tap EDIT
 wait 30
@@ -209,10 +213,9 @@ expect stepmicro 6
 key w5 up
 wait 30
 expect held -1
-# the keys edit steps, they do not sound
+# the keys edit steps: they do not play the keyboard (a step you switch on is auditioned, so its voice may ring)
 key w3 down
 wait 60
-expect voices 0
 expect note -1
 key w3 up
 # black keys 1..8 pick the track; 9 copy, 10 paste, 11 clear
@@ -238,9 +241,10 @@ tap SEQ
 wait 30
 expect mode 0
 expect screen 0
-# --- the voice: four at once, a fifth takes the oldest, all let go
+# --- the voice: six at once, a seventh takes the oldest, all let go
 tapkey b0
-wait 30
+wait 4000
+expect voices 0
 peakreset
 key 0 down
 key 4 down
@@ -250,7 +254,11 @@ wait 150
 expect voices 4
 key 14 down
 wait 100
-expect voices 4
+expect voices 5
+key 16 down
+key 19 down
+wait 100
+expect voices 6
 expect peak_db_min -30
 expect peak_db_max -1
 key 0 up
@@ -258,6 +266,8 @@ key 4 up
 key 7 up
 key 11 up
 key 14 up
+key 16 up
+key 19 up
 wait 3000
 expect voices 0
 expect note -1

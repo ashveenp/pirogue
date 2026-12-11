@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M1.9"
+#define APP_REV "M2.0"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -90,13 +90,16 @@ static const page_t SOUND_PG[4] = {
     {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 1, 0}, {"VIBRATO", 0, 127, 1, 0}}},
     {"TONE", 4, {{"FILTER ENV", 0, 127, 1, 0}, {"RESONANCE", 0, 127, 1, 0}, {"SUB", 0, 127, 1, 0}, {"SPREAD", 0, 127, 1, 0}}},
 };
+static const page_t DRUM_PG[1] = {
+    {"DRUM", 4, {{"TUNE", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"TONE", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
+};
 static const page_t FX_PG[2] = {
     {"SENDS", 4, {{"CHORUS", 0, 127, 0, 0}, {"ECHO", 0, 127, 0, 0}, {"REVERB", 0, 127, 0, 0}, {"PAN", 0, 127, 0, 0}}},
     {"SETTINGS", 4, {{"TAPE", 0, 127, 0, 0}, {"CHORUS RATE", 0, 127, 0, 0}, {"ECHO TIME", 0, 127, 0, 0}, {"REVERB SIZE", 0, 127, 0, 0}}},
 };
 static const page_t GLO_PG[3] = {
-    {"TIME", 4, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 0, 0}, {"AGE", 0, 100, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}}},
-    {"MORE", 3, {{"TIMING DRIFT", 0, 100, 0, 0}, {"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}}},
+    {"TIME", 4, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"AGE", 0, 100, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}}},
+    {"MORE", 3, {{"TIMING DRIFT", 0, 100, 1, 0}, {"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}}},
     {"CPU", 0, {{0}}},
 };
 static const page_t SCALE_PG[1] = {
@@ -133,6 +136,7 @@ typedef struct {
 } step_t;
 static step_t pat[NPAT][NTRK][NSTEP];    /* not saved until milestone 8 */
 static step_t clip[NSTEP];
+static uint8_t plen[NPAT][NTRK];             /* each track's length in steps, 1..16, per pattern */
 static uint8_t snd[3][NSND];             /* BASS, CHORDS, MELODY */
 static uint8_t pre[3];                   /* each one's preset */
 static uint8_t g[NG];                    /* the globals, by G_* */
@@ -159,6 +163,30 @@ static void steps_init(void)
                 st->prob = 100;
                 st->micro = 0;
             }
+    for (p = 0; p < NPAT; p++)
+        for (t = 0; t < NTRK; t++)
+            plen[p][t] = 16;
+    {   /* pattern 1 starts as a slow, loose, dusty beat so PLAY sounds like something at once */
+        static const struct { uint8_t t, s, note, vel, prob; int8_t micro; } B[] = {
+            {0, 0, 0, 112, 100, 0}, {0, 7, 0, 88, 100, 4}, {0, 10, 0, 100, 100, 0},
+            {1, 4, 0, 104, 100, 6}, {1, 12, 0, 108, 100, 8}, {1, 15, 1, 70, 50, 0},
+            {2, 0, 0, 92, 100, 0}, {2, 2, 0, 58, 100, 10}, {2, 4, 0, 82, 100, 0}, {2, 6, 0, 56, 100, 12},
+            {2, 8, 0, 90, 100, 0}, {2, 10, 0, 60, 100, 8}, {2, 12, 0, 80, 100, 0}, {2, 14, 0, 54, 90, 12},
+            {2, 15, 1, 66, 60, 0},
+            {3, 11, 0, 80, 60, 0}, {3, 13, 4, 70, 40, 0},
+            {4, 0, 36, 100, 100, 0}, {4, 7, 39, 90, 100, 0}, {4, 10, 34, 96, 100, 0},
+            {5, 0, 63, 80, 100, 0}, {5, 8, 67, 70, 100, 0},
+            {6, 3, 79, 84, 80, 0}, {6, 10, 75, 76, 70, 0}, {6, 14, 74, 70, 60, 0},
+        };
+        for (s = 0; s < sizeof B / sizeof B[0]; s++) {
+            step_t *st = &pat[0][B[s].t][B[s].s];
+            st->on = 1;
+            st->note = B[s].note;
+            st->vel = B[s].vel;
+            st->prob = B[s].prob;
+            st->micro = B[s].micro;
+        }
+    }
 }
 
 static void globals_init(void)
@@ -170,59 +198,71 @@ static void globals_init(void)
 }
 
 /* ------------------------------------------------------------------ voice --- */
-/* four analog voices: two saw waves (WAVE morphs them towards a triangle), DETUNE apart, through two one-pole
+/* six analog voices: two saw waves (WAVE morphs them towards a triangle), DETUNE apart, through two one-pole
  * low-pass filters, with an attack-decay-sustain-release envelope and a pitch drift (a slow random walk, wider as
- * AGE goes up). The main loop and MIDI in start them; the audio interrupt plays them. */
-#define NVOICE 4
+ * AGE goes up). The keys, MIDI in and the sequencer start them; the audio interrupt plays them. */
+#define HISS_GAIN 0.15f
+/* ---------------------------------------------------------------- engine --- */
+/* Sound: six analog voices (BASS, CHORDS and MELODY steps and the keys all use them), four drum voices of their own,
+ * and a clock that counts samples. Everything below runs in the audio interrupt; the main loop talks to it through
+ * the event ring (notes, previews, start and stop) and a few volatile numbers. */
+#define NVOICE 6
+#define NDRUM 4
+#define CHUNK 32u                            /* samples between the clock's looks, the pitch and the filter's updates */
+
 typedef struct {
     int32_t note;                        /* -1: free */
     float vel, ph1, ph2, phs, env, lp1, lp2, drift, pitch, pan, off;   /* off: this note's own tuning error, in cents */
-    uint8_t gate, stage;                 /* stage 0 attack, 1 decay and sustain */
+    int32_t gate_left;                   /* samples until the gate closes; -1: a key holds it; 0: closed or not timed */
+    uint8_t gate, stage, mt;             /* mt: whose sound (0 BASS, 1 CHORDS, 2 MELODY); stage 0 attack, 1 decay and sustain */
     uint32_t age;
 } voice_t;
 static voice_t vc[NVOICE];
 static uint32_t vc_clock;
-static float last_pitch = 60.0f;             /* the note before, where a glide starts */
+static float last_pitch[3] = {60.0f, 60.0f, 60.0f};   /* the note before, per track: where a glide starts */
 static volatile int32_t voice_note = -1;     /* the note pressed last, -1 when it is released (shown) */
 static float gain_now;                       /* gain_now glides to MASTER: no step at a block's edge */
 static volatile uint8_t play_mt;             /* the melodic track whose sound the keys play (0..2) */
 static uint32_t rnd = 0x1234567u;
 
-/* the main loop's notes wait in a small ring for the audio interrupt (so the two never touch a voice together) */
+/* the main loop's requests wait in a small ring for the audio interrupt (so the two never touch a voice together) */
+enum { EV_KEY, EV_AUDITION, EV_START, EV_STOP };
 typedef struct {
-    int16_t note;                        /* -1: every note off */
-    uint8_t vel;                         /* 0: note off */
+    int16_t note;                        /* EV_KEY: -1 lets every key's note go; EV_AUDITION: the step's note or sound */
+    uint8_t vel, kind, trk;
 } nev_t;
 static nev_t evq[32];
 static volatile uint8_t ev_w, ev_r;
 
-static void ev_push(int32_t note, uint32_t vel)
+static void ev_push(uint32_t kind, uint32_t trk, int32_t note, uint32_t vel)
 {
     uint8_t w = ev_w, n = (uint8_t)((w + 1u) & 31u);
     if (n == ev_r)
         return;
     evq[w].note = (int16_t)note;
     evq[w].vel = (uint8_t)vel;
+    evq[w].kind = (uint8_t)kind;
+    evq[w].trk = (uint8_t)trk;
     ev_w = n;
 }
 static void note_on(int32_t note, uint32_t vel)
 {
     voice_note = note;
-    ev_push(note, vel);
+    ev_push(EV_KEY, play_mt, note, vel);
 }
 static void note_off(int32_t note)
 {
     if (voice_note == note)
         voice_note = -1;
-    ev_push(note, 0);
+    ev_push(EV_KEY, play_mt, note, 0);
 }
-static void all_notes_off(void)
+static void all_notes_off(void)              /* the keys' notes only: the song goes on */
 {
     voice_note = -1;
-    ev_push(-1, 0);
+    ev_push(EV_KEY, 0, -1, 0);
 }
 
-static void voice_on(int32_t note, uint32_t vel)     /* audio interrupt */
+static void voice_on(int32_t note, uint32_t vel, uint32_t mt, int32_t gate_samples)   /* audio interrupt */
 {
     uint32_t i, pick = 0, best = 0xFFFFFFFFu;
     voice_t *vo;
@@ -243,21 +283,23 @@ static void voice_on(int32_t note, uint32_t vel)     /* audio interrupt */
     }
     vo = &vc[pick];
     vo->note = note;
+    vo->mt = (uint8_t)mt;
     vo->vel = 0.15f + 0.85f * (float)vel / 127.0f;
     vo->gate = 1;
+    vo->gate_left = gate_samples;
     vo->stage = 0;
     vo->age = ++vc_clock;
-    vo->pitch = snd[play_mt < 3u ? play_mt : 2u][10] ? last_pitch : (float)note;   /* PORTAMENTO: slide from the last note */
+    vo->pitch = snd[mt][10] ? last_pitch[mt] : (float)note;   /* PORTAMENTO: slide from the last note */
     vo->pan = fm_sinf((float)note * 2.4f);   /* each note has its own place between left and right */
     rnd = rnd * 1664525u + 1013904223u;      /* AGE: no two notes are quite in tune, up to 20 cents at 100 */
     vo->off = (((float)(rnd >> 8) / 8388608.0f) - 1.0f) * (float)g[G_AGE] * 0.2f;
-    last_pitch = (float)note;
+    last_pitch[mt] = (float)note;
 }
-static void voice_off(int32_t note)                  /* audio interrupt */
+static void voice_off(int32_t note)                  /* audio interrupt: a key let go */
 {
     uint32_t i;
     for (i = 0; i < NVOICE; i++)
-        if (vc[i].note == note && vc[i].gate)
+        if (vc[i].note == note && vc[i].gate && vc[i].gate_left < 0)
             vc[i].gate = 0;
 }
 
@@ -275,7 +317,7 @@ static void midi_in(void)                    /* audio interrupt: the packets tha
         }
         if ((st & 0xF0u) == 0x90u && d2) {
             voice_note = (int32_t)d1;
-            voice_on((int32_t)d1, d2);
+            voice_on((int32_t)d1, d2, play_mt < 3u ? play_mt : 2u, -1);
         } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
             if (voice_note == (int32_t)d1)
                 voice_note = -1;
@@ -290,65 +332,471 @@ static float time_coef(uint32_t p)           /* one-pole step per sample for an 
     return 1.0f - fm_exp2f(-1.442695f / (t * 44100.0f));
 }
 
-/* The sound is made in chunks of 32 samples: pitch, filter and the shared wobble are worked out once a chunk, the
- * oscillators and the filter run every sample. AGE does four things here: the voices drift further apart, the whole
- * mix wobbles together (a slow "wow", like a tape that has been stretched, and a faster flutter), the filter
- * darkens, and (milestone 5) the rest of the tape stage comes later. */
-#define CHUNK 32u
-#define HISS_GAIN 0.15f
+/* one analog track's sound, worked out once a block from its parameters */
+typedef struct {
+    float ka, kd, kr, sus, lvl, w, r_up, r_dn, ddepth, drate, dnorm, vib_c, kres, fenv, sublvl, spread, cut, kp, gcomp;
+} sp_t;
+static void sp_make(sp_t *o, const uint8_t *sp, float age)
+{
+    o->ka = time_coef(sp[4]);
+    o->kd = time_coef(sp[5]);
+    o->kr = time_coef(sp[7]);
+    o->sus = (float)sp[6] / 127.0f;
+    o->lvl = (float)sp[3] / 127.0f * 0.7f;
+    o->w = (float)sp[2] / 127.0f;
+    o->drate = 0.0005f + (float)sp[8] / 127.0f * 0.02f;
+    o->dnorm = 0.6f / (0.577f * fm_sqrtf(o->drate / (2.0f - o->drate)));    /* the walk's own size cancelled: depth is the depth */
+    o->ddepth = (float)sp[9] / 127.0f * 60.0f * (age * 2.0f);               /* cents: doubled at AGE 100, none at 0 */
+    o->vib_c = (float)sp[11] / 127.0f * 40.0f;
+    o->kres = (float)sp[13] / 127.0f * 2.2f;
+    o->fenv = (float)sp[12] / 127.0f * 6.0f;
+    o->sublvl = (float)sp[14] / 127.0f * 0.8f;
+    o->spread = (float)sp[15] / 127.0f;
+    o->cut = (float)sp[1] / 127.0f * 8.0f - age * 1.5f;                      /* octaves above 60 Hz; AGE darkens */
+    o->kp = sp[10] ? 1.0f - fm_exp2f(-1.442695f * (float)CHUNK / 44100.0f /
+                                     (0.002f * fm_exp2f((float)sp[10] / 127.0f * 9.0f))) : 1.0f;
+    {
+        float det = (float)sp[0] / 127.0f * 30.0f;
+        o->r_up = fm_exp2f(det / 2400.0f);
+        o->r_dn = fm_exp2f(-det / 2400.0f);
+    }
+    o->gcomp = 1.0f + o->kres * 0.6f;
+}
+
+/* ------------------------------------------------------------------ drums --- */
+/* Four small voices, made to sound like a worn-out drum machine heard through a wall: soft attacks, dull filters, a
+ * little grit (the snare's noise is held every other sample), low drops in pitch that do not quite settle, and a soft
+ * clip. KICK, SNARE, HATS (closed and open share the voice: a closed hit cuts an open one), PERC (rim, clap, tom,
+ * shaker, bell, one per step). Each has TUNE, DECAY, TONE and LEVEL. */
+typedef struct {
+    float p[6];                          /* oscillator phases, in turns */
+    float ea, eb, ep, att, vel, lvl, lp, lp2, hp, held;
+    float kd, kb, kp, f0, f1, k1, k2;    /* decays, pitch drop, base pitches, filter coefficients */
+    uint32_t t;
+    uint8_t var, on, hold;
+} dv_t;
+static dv_t dv[NDRUM];
+static uint8_t drum[NDRUM][4] = {{64, 70, 55, 110}, {64, 64, 50, 100}, {64, 60, 45, 90}, {64, 64, 60, 100}};   /* TUNE DECAY TONE LEVEL */
+static uint32_t drnd = 0x9E3779B9u;
+
+static float ex_coef(float ms) { return fm_exp2f(-1.442695f / (ms * 0.001f * 44100.0f)); }   /* per-sample factor of an exponential decay with this time constant */
+static float lp_coef(float fc)
+{
+    if (fc > 16000.0f)
+        fc = 16000.0f;
+    return 1.0f - fm_exp2f(-9.0636f * fc / 44100.0f);
+}
+static float dnoise(void)
+{
+    drnd ^= drnd << 13;
+    drnd ^= drnd >> 17;
+    drnd ^= drnd << 5;
+    return ((float)(drnd >> 8) / 8388608.0f) - 1.0f;
+}
+
+static void drum_trig(uint32_t t, uint32_t var, uint32_t vel)
+{
+    static const float LV[NDRUM] = {1.0f, 0.72f, 0.9f, 0.7f};
+    dv_t *d = &dv[t];
+    const uint8_t *p = drum[t];
+    float tune = fm_exp2f(((float)p[0] - 64.0f) / 64.0f * 0.58f);       /* plus or minus seven semitones */
+    float dec = 0.5f + (float)p[1] / 127.0f * 1.5f;
+    float tone = (float)p[2] / 127.0f;
+    float v = (float)vel / 127.0f;
+    uint32_t i;
+    d->vel = 0.25f + 0.75f * v;
+    d->lvl = (float)p[3] / 127.0f * LV[t];
+    d->var = (uint8_t)var;
+    d->on = 1;
+    d->t = 0;
+    d->hold = 0;
+    d->ea = d->eb = d->ep = 1.0f;
+    d->att = 0.0f;
+    d->lp = d->lp2 = d->hp = d->held = 0.0f;
+    for (i = 0; i < 6u; i++)
+        d->p[i] = 0.0f;
+    switch (t) {
+    case 0:                                  /* KICK: a sine that sinks, soft at the front, round at the back */
+        d->f1 = 47.0f * tune;
+        d->f0 = d->f1 * 2.1f;
+        d->kp = ex_coef(26.0f);
+        d->kd = ex_coef((var ? 85.0f : 200.0f) * dec);
+        d->k1 = lp_coef(260.0f * fm_exp2f(tone * 3.5f));
+        break;
+    case 1:                                  /* SNARE: gritty noise over a short, low body */
+        d->f1 = 178.0f * tune;
+        d->kd = ex_coef((var ? 55.0f : 105.0f) * dec);
+        d->kb = ex_coef(42.0f * dec);
+        d->kp = ex_coef(16.0f);
+        d->k1 = lp_coef(1500.0f * fm_exp2f(tone * 2.2f));
+        d->k2 = lp_coef(620.0f);
+        if (var)
+            d->vel *= 0.5f;                  /* a ghost note */
+        break;
+    case 2:                                  /* HATS: dull metal and a little noise */
+        d->f1 = 470.0f * tune;
+        d->kd = ex_coef((var ? 105.0f : 26.0f) * dec);
+        d->k1 = lp_coef(3600.0f * fm_exp2f(tone * 1.4f));
+        d->k2 = lp_coef(2400.0f);
+        break;
+    default:                                 /* PERC */
+        switch (var) {
+        case 0:                              /* rim */
+            d->f1 = 1480.0f * tune;
+            d->kd = ex_coef(16.0f * dec);
+            d->k1 = lp_coef(4500.0f * fm_exp2f(tone));
+            break;
+        case 1:                              /* clap: three quick bursts, then a tail */
+            d->kd = ex_coef(7.0f);
+            d->kb = ex_coef(75.0f * dec);
+            d->k1 = lp_coef(2600.0f * fm_exp2f(tone));
+            d->k2 = lp_coef(700.0f);
+            break;
+        case 2:                              /* tom */
+            d->f1 = 105.0f * tune;
+            d->f0 = d->f1 * 1.7f;
+            d->kp = ex_coef(45.0f);
+            d->kd = ex_coef(120.0f * dec);
+            d->k1 = lp_coef(1400.0f * fm_exp2f(tone * 2.0f));
+            break;
+        case 3:                              /* shaker: swells in, then falls away */
+            d->kd = ex_coef(60.0f * dec);
+            d->k1 = lp_coef(5500.0f * fm_exp2f(tone * 0.8f));
+            d->k2 = lp_coef(3000.0f);
+            break;
+        default:                             /* bell: two inharmonic sines, like a music box that has been dropped */
+            d->f1 = 1010.0f * tune;
+            d->kd = ex_coef(340.0f * dec);
+            d->kb = ex_coef(210.0f * dec);
+            d->k1 = lp_coef(5000.0f * fm_exp2f(tone));
+            break;
+        }
+        break;
+    }
+}
+
+static float drum_sample(uint32_t t, dv_t *d)
+{
+    float s = 0.0f, nz;
+    switch (t) {
+    case 0: {
+        float f;
+        d->ep *= d->kp;
+        f = d->f1 + (d->f0 - d->f1) * d->ep;
+        d->p[0] += f * (1.0f / 44100.0f);
+        if (d->p[0] >= 1.0f)
+            d->p[0] -= 1.0f;
+        d->att += (1.0f - d->att) * 0.025f;                      /* about 1 ms in: no click */
+        d->ea *= d->kd;
+        s = fm_sin_turns(d->p[0]) * d->ea * d->att;
+        s += 0.2f * fm_sin_turns(d->p[0] * 2.0f) * d->ea * d->ea * d->att;
+        s = fm_tanhf(s * 1.7f) * 0.6f;
+        d->lp += (s - d->lp) * d->k1;
+        s = d->lp;
+        if (d->ea < 0.002f)
+            d->on = 0;
+        break;
+    }
+    case 1: {
+        float n;
+        d->ea *= d->kd;
+        d->eb *= d->kb;
+        d->ep *= d->kp;
+        d->p[0] += d->f1 * (1.0f + 0.4f * d->ep) * (1.0f / 44100.0f);
+        if (d->p[0] >= 1.0f)
+            d->p[0] -= 1.0f;
+        nz = dnoise();
+        if (!(d->hold++ & 1u))
+            d->held = nz;                                        /* every other sample held: grit */
+        d->lp += (d->held - d->lp) * d->k1;
+        d->lp2 += (d->lp - d->lp2) * d->k2;
+        n = d->lp - d->lp2;
+        s = fm_tanhf((n * d->ea * 1.5f + fm_sin_turns(d->p[0]) * d->eb * 0.55f) * 1.3f) * 0.75f;
+        if (d->ea < 0.002f && d->eb < 0.002f)
+            d->on = 0;
+        break;
+    }
+    case 2: {
+        static const float R[4] = {1.0f, 1.4471f, 1.617f, 2.0f};
+        float m = 0.0f, q;
+        uint32_t k;
+        d->ea *= d->kd;
+        for (k = 0; k < 4u; k++) {
+            d->p[k] += d->f1 * R[k] * (1.0f / 44100.0f);
+            if (d->p[k] >= 1.0f)
+                d->p[k] -= 1.0f;
+            m += d->p[k] < 0.5f ? 1.0f : -1.0f;
+        }
+        nz = dnoise();
+        q = m * 0.16f + nz * 0.5f;
+        d->lp += (q - d->lp) * d->k1;
+        d->lp2 += (d->lp - d->lp2) * d->k1;
+        d->hp += (d->lp2 - d->hp) * d->k2;
+        s = (d->lp2 - d->hp) * d->ea;
+        if (d->ea < 0.002f)
+            d->on = 0;
+        break;
+    }
+    default:
+        switch (d->var) {
+        case 0:
+            d->ea *= d->kd;
+            d->p[0] += d->f1 * (1.0f / 44100.0f);
+            d->p[1] += d->f1 * 2.37f * (1.0f / 44100.0f);
+            if (d->p[0] >= 1.0f)
+                d->p[0] -= 1.0f;
+            if (d->p[1] >= 1.0f)
+                d->p[1] -= 1.0f;
+            s = (fm_sin_turns(d->p[0]) + 0.55f * fm_sin_turns(d->p[1])) * d->ea;
+            if (d->t < 80u)
+                s += dnoise() * 0.4f * (1.0f - (float)d->t / 80.0f);
+            d->lp += (s - d->lp) * d->k1;
+            s = fm_tanhf(d->lp * 1.5f) * 0.7f;
+            if (d->ea < 0.002f)
+                d->on = 0;
+            break;
+        case 1: {
+            float n;
+            if (d->t == 485u || d->t == 970u)
+                d->ea = 1.0f;
+            if (d->t == 1455u) {
+                d->ea = 1.0f;
+                d->kd = d->kb;
+            }
+            d->ea *= d->kd;
+            nz = dnoise();
+            d->lp += (nz - d->lp) * d->k1;
+            d->lp2 += (d->lp - d->lp2) * d->k2;
+            n = d->lp - d->lp2;
+            s = fm_tanhf(n * d->ea * 2.2f) * 0.8f;
+            if (d->t > 1500u && d->ea < 0.002f)
+                d->on = 0;
+            break;
+        }
+        case 2: {
+            float f;
+            d->ep *= d->kp;
+            f = d->f1 + (d->f0 - d->f1) * d->ep;
+            d->p[0] += f * (1.0f / 44100.0f);
+            if (d->p[0] >= 1.0f)
+                d->p[0] -= 1.0f;
+            d->ea *= d->kd;
+            s = fm_tanhf(fm_sin_turns(d->p[0]) * d->ea * 1.4f) * 0.8f;
+            d->lp += (s - d->lp) * d->k1;
+            s = d->lp;
+            if (d->ea < 0.002f)
+                d->on = 0;
+            break;
+        }
+        case 3: {
+            float n;
+            d->att += (1.0f - d->att) * 0.0012f;
+            d->ea *= d->kd;
+            nz = dnoise();
+            d->lp += (nz - d->lp) * d->k1;
+            d->lp2 += (d->lp - d->lp2) * d->k2;
+            n = d->lp - d->lp2;
+            s = n * d->att * d->ea * 1.6f;
+            if (d->ea < 0.002f)
+                d->on = 0;
+            break;
+        }
+        default:
+            d->ea *= d->kd;
+            d->eb *= d->kb;
+            d->p[0] += d->f1 * (1.0f / 44100.0f);
+            d->p[1] += d->f1 * 1.5483f * (1.0f / 44100.0f);
+            if (d->p[0] >= 1.0f)
+                d->p[0] -= 1.0f;
+            if (d->p[1] >= 1.0f)
+                d->p[1] -= 1.0f;
+            s = fm_sin_turns(d->p[0]) * d->ea * 0.6f + fm_sin_turns(d->p[1]) * d->eb * 0.4f;
+            d->lp += (s - d->lp) * d->k1;
+            s = d->lp;
+            if (d->ea < 0.002f && d->eb < 0.002f)
+                d->on = 0;
+            break;
+        }
+        break;
+    }
+    d->t++;
+    return s * d->vel * d->lvl;
+}
+
+/* ------------------------------------------------------------------ clock --- */
+/* The clock counts samples. At each step boundary it looks one step ahead and schedules what the next step will play
+ * (so a step can be nudged up to half a step early); a scheduled hit waits in pend[] and fires at the chunk it falls in
+ * (within 0.7 ms). Swing delays every second step; TIMING DRIFT, scaled by AGE, adds a little random lateness. */
+static volatile uint8_t want_pat;            /* the pattern the player asked for: it starts at the next bar */
+static uint8_t cur_pat;                      /* the pattern being scheduled */
+static volatile uint8_t disp_pat;            /* the pattern of the step sounding now */
+static volatile int32_t clk_step = -1;       /* the step sounding now, counted from the start; -1 stopped */
+static uint32_t gst, smp_now;
+static int32_t clk_pos, clk_len;
+static uint8_t clk_run;
+typedef struct {
+    int32_t left;                        /* samples until it fires; -1: nothing waiting */
+    uint8_t var, vel;
+} pend_t;
+static pend_t pend[NTRK];
+static uint32_t last_fire[NTRK];
+static volatile uint32_t trig_n[NTRK], trig_gap[NTRK];   /* for the host's tests: hits, and samples since the one before */
+
+static float step_samples(void) { return 661500.0f / (float)g[G_TEMPO]; }   /* a sixteenth note */
+static int32_t step_len(uint32_t s)
+{
+    float T = step_samples(), sw = (float)g[G_SWING] / 100.0f;
+    return (int32_t)((s & 1u) ? 2.0f * T * (1.0f - sw) : 2.0f * T * sw);
+}
+
+static void fire(uint32_t t, uint32_t note, uint32_t vel)
+{
+    static const float GATE[3] = {0.85f, 1.9f, 0.9f};   /* how long each melodic track holds a note, in steps */
+    trig_gap[t] = smp_now - last_fire[t];
+    last_fire[t] = smp_now;
+    trig_n[t]++;
+    if (t < NDRUM)
+        drum_trig(t, note, vel);
+    else if (t < 7u)
+        voice_on((int32_t)note, vel, t - 4u, (int32_t)(step_samples() * GATE[t - 4u]));
+}
+
+static void sched(uint32_t s, int32_t base)
+{
+    uint32_t t;
+    float T = step_samples(), age = (float)g[G_AGE] / 100.0f;
+    if (!(s & 15u))
+        cur_pat = want_pat;                  /* a new pattern starts with a bar */
+    for (t = 0; t < NTRK; t++) {
+        const step_t *st = &pat[cur_pat][t][s % plen[cur_pat][t]];
+        int32_t d;
+        if (!st->on)
+            continue;
+        rnd = rnd * 1664525u + 1013904223u;
+        if ((rnd >> 16) % 100u >= st->prob)  /* PROBABILITY */
+            continue;
+        d = base + (int32_t)(T * (float)st->micro / 100.0f);     /* TIMING */
+        rnd = rnd * 1664525u + 1013904223u;
+        d += (int32_t)((((float)(rnd >> 8) / 8388608.0f) - 1.0f) * T * 0.3f * (float)g[G_TDRIFT] / 100.0f * age);
+        if (d < 0)
+            d = 0;
+        if (pend[t].left >= 0)
+            fire(t, pend[t].var, pend[t].vel);               /* an earlier hit still waiting goes now */
+        pend[t].left = d;
+        pend[t].var = st->note;
+        pend[t].vel = st->vel;
+    }
+}
+
+static void clock_start(void)
+{
+    uint32_t t;
+    clk_run = 1;
+    gst = 0;
+    for (t = 0; t < NTRK; t++)               /* the hit counts (the host's tests read them) count from PLAY */
+        trig_n[t] = 0;
+    clk_pos = 0;
+    clk_len = step_len(0);
+    for (t = 0; t < NTRK; t++)
+        pend[t].left = -1;
+    sched(0, 0);
+    disp_pat = cur_pat;
+    clk_step = 0;
+    sched(1, clk_len);
+}
+
+static void clock_stop(void)
+{
+    uint32_t t;
+    clk_run = 0;
+    clk_step = -1;
+    for (t = 0; t < NTRK; t++)
+        pend[t].left = -1;
+    for (t = 0; t < NVOICE; t++)             /* the song's notes let go; the keys' notes are the player's */
+        if (vc[t].gate_left >= 0)
+            vc[t].gate = 0;
+}
+
+/* The sound is made in chunks of CHUNK samples: the clock, the hits, pitch, filter and the shared wobble are worked out
+ * once a chunk, the oscillators and filters run every sample. AGE does four things here: the voices drift further
+ * apart, the whole mix wobbles together (a slow "wow", like a tape that has been stretched, and a faster flutter), the
+ * filter darkens, and the mix is saturated and hissed (the rest of the tape stage comes in milestone 5). */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float mixl[APP_BLOCK], mixr[APP_BLOCK];
     static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
-    static float hs1, hs2, hs3, hgate;                   /* the hiss's filters, and its gate: open while notes sound */
+    static float db1l, db2l, db1r, db2r;                 /* the drum bus's filters */
+    static float hs1, hs2, hs3, hgate;                   /* the hiss's filters, and its gate: open while sound is playing */
+    static const float DPAN_L[NDRUM] = {1.0f, 0.95f, 0.75f, 1.0f}, DPAN_R[NDRUM] = {1.0f, 0.95f, 1.0f, 0.75f};
+    sp_t spv[3];
     float dcents[NVOICE];
-    uint32_t i, v, c;
-    const uint8_t *sp = snd[play_mt < 3u ? play_mt : 2u];
+    uint32_t i, v, c, t;
     float gain = (float)master_q12 / 4096.0f * 8300000.0f;   /* MASTER, read once a block */
-    float ka = time_coef(sp[4]), kd = time_coef(sp[5]), kr = time_coef(sp[7]), sus = (float)sp[6] / 127.0f;
-    float lvl = (float)sp[3] / 127.0f * 0.7f, w = (float)sp[2] / 127.0f, det = (float)sp[0] / 127.0f * 30.0f;
     float age = (float)g[G_AGE] / 100.0f;
-    float drate = 0.0005f + (float)sp[8] / 127.0f * 0.02f;
-    float dnorm = 0.6f / (0.577f * fm_sqrtf(drate / (2.0f - drate)));    /* the walk's own size cancelled: depth is the depth */
-    float ddepth = (float)sp[9] / 127.0f * 60.0f * (age * 2.0f);        /* cents: doubled at AGE 100, none at 0 */
     float wow_c = 60.0f * fm_exp2f(1.6f * fm_log2f(age + 0.0001f));      /* cents, shared: age ^ 1.6 */
     float flut_c = 10.0f * age * age;
-    float vib_c = (float)sp[11] / 127.0f * 40.0f;
-    float kres = (float)sp[13] / 127.0f * 2.2f, fenv = (float)sp[12] / 127.0f * 6.0f;
-    float sublvl = (float)sp[14] / 127.0f * 0.8f, spread = (float)sp[15] / 127.0f;
-    float cut = (float)sp[1] / 127.0f * 8.0f - age * 1.5f;               /* octaves above 60 Hz; AGE darkens */
-    float kp = sp[10] ? 1.0f - fm_exp2f(-1.442695f * (float)CHUNK / 44100.0f /
-                                        (0.002f * fm_exp2f((float)sp[10] / 127.0f * 9.0f))) : 1.0f;
-    float r_up = fm_exp2f(det / 2400.0f), r_dn = fm_exp2f(-det / 2400.0f);
-    float gcomp = 1.0f + kres * 0.6f;
     float drive = 1.0f + age * 4.0f, mk = (1.0f + age * 0.8f) / drive;   /* mk: unity for quiet sounds, a little more for loud */
     float hgate_to = 0.0f;
     float hiss_mod = 1.0f + 0.25f * fm_sin_turns(wow1 * 0.5f) + 0.15f * fm_sin_turns(wow3);   /* the hiss breathes with the tape */
     float hiss_amp = HISS_GAIN * fm_exp2f(2.8f * fm_log2f(age + 0.0001f));   /* age ^ 2.8: nothing at 0, barely there at 50, plain at 100 */
-    while (ev_r != ev_w) {                   /* the main loop's notes */
+    for (i = 0; i < 3u; i++)
+        sp_make(&spv[i], snd[i], age);
+    while (ev_r != ev_w) {                   /* the main loop's requests */
         nev_t e = evq[ev_r];
         ev_r = (uint8_t)((ev_r + 1u) & 31u);
-        if (e.note < 0)
-            for (v = 0; v < NVOICE; v++)
-                vc[v].gate = 0;
-        else if (e.vel)
-            voice_on(e.note, e.vel);
-        else
-            voice_off(e.note);
+        if (e.kind == EV_KEY) {
+            if (e.note < 0) {
+                for (v = 0; v < NVOICE; v++)
+                    if (vc[v].gate_left < 0)
+                        vc[v].gate = 0;
+            } else if (e.vel) {
+                voice_on(e.note, e.vel, e.trk < 3u ? e.trk : 2u, -1);
+            } else {
+                voice_off(e.note);
+            }
+        } else if (e.kind == EV_AUDITION) {
+            fire(e.trk, (uint32_t)e.note, e.vel);
+        } else if (e.kind == EV_START) {
+            clock_start();
+        } else {
+            clock_stop();
+        }
     }
     midi_in();
     for (i = 0; i < n; i++)
         mixl[i] = mixr[i] = 0.0f;
     for (v = 0; v < NVOICE; v++) {           /* each voice's drift: a random walk, one step a block */
         voice_t *vo = &vc[v];
+        const sp_t *p = &spv[vo->mt];
         float d;
         rnd = rnd * 1664525u + 1013904223u;
-        vo->drift += (((float)(rnd >> 8) / 8388608.0f) - 1.0f - vo->drift) * drate;
-        d = vo->drift * dnorm;
-        dcents[v] = fm_clampf(d, -1.0f, 1.0f) * ddepth;
+        vo->drift += (((float)(rnd >> 8) / 8388608.0f) - 1.0f - vo->drift) * p->drate;
+        d = vo->drift * p->dnorm;
+        dcents[v] = fm_clampf(d, -1.0f, 1.0f) * p->ddepth;
     }
     for (c = 0; c < n; c += CHUNK) {
-        float shared;
+        float shared, vibs;
+        smp_now += CHUNK;
+        for (t = 0; t < NTRK; t++)           /* hits that fall in this chunk */
+            if (pend[t].left >= 0) {
+                if (pend[t].left < (int32_t)CHUNK) {     /* due within this chunk (a hit is at most one chunk, 0.7 ms, late) */
+                    fire(t, pend[t].var, pend[t].vel);
+                    pend[t].left = -1;
+                } else {
+                    pend[t].left -= (int32_t)CHUNK;
+                }
+            }
+        if (clk_run) {                       /* the clock */
+            clk_pos += (int32_t)CHUNK;
+            if (clk_pos >= clk_len) {
+                clk_pos -= clk_len;
+                gst++;
+                clk_len = step_len(gst);
+                disp_pat = cur_pat;
+                clk_step = (int32_t)gst;
+                sched(gst + 1u, clk_len - clk_pos);
+            }
+        }
         wow1 += 0.37f * (float)CHUNK / 44100.0f;
         wow2 += 0.91f * (float)CHUNK / 44100.0f;
         wow3 += 1.63f * (float)CHUNK / 44100.0f;
@@ -360,51 +808,61 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         flut -= fm_floorf(flut);
         vib -= fm_floorf(vib);
         shared = wow_c * (0.5f * fm_sin_turns(wow1) + 0.3f * fm_sin_turns(wow2) + 0.2f * fm_sin_turns(wow3)) +
-                 flut_c * fm_sin_turns(flut) + vib_c * fm_sin_turns(vib);
+                 flut_c * fm_sin_turns(flut);
+        vibs = fm_sin_turns(vib);
         for (v = 0; v < NVOICE; v++) {
             voice_t *vo = &vc[v];
+            const sp_t *p;
             float inc, fc, a, amp, gl, gr, pp;
             uint32_t j;
             if (vo->note < 0)
                 continue;
-            vo->pitch += ((float)vo->note - vo->pitch) * kp;
-            inc = 440.0f * fm_exp2f(((vo->pitch - 69.0f) * 100.0f + dcents[v] + shared + vo->off) / 1200.0f) / 44100.0f;
-            fc = 60.0f * fm_exp2f(cut + (float)(vo->note - 60) / 24.0f + vo->env * fenv);
+            p = &spv[vo->mt];
+            if (vo->gate_left > 0) {         /* a step's note: its gate closes after its length */
+                vo->gate_left -= (int32_t)CHUNK;
+                if (vo->gate_left <= 0) {
+                    vo->gate_left = 0;
+                    vo->gate = 0;
+                }
+            }
+            vo->pitch += ((float)vo->note - vo->pitch) * p->kp;
+            inc = 440.0f * fm_exp2f(((vo->pitch - 69.0f) * 100.0f + dcents[v] + shared + vo->off + p->vib_c * vibs) / 1200.0f) / 44100.0f;
+            fc = 60.0f * fm_exp2f(p->cut + (float)(vo->note - 60) / 24.0f + vo->env * p->fenv);
             if (fc > 7500.0f)                /* (the filter's resonance stays stable below this) */
                 fc = 7500.0f;
             a = 1.0f - fm_exp2f(-9.0636f * fc / 44100.0f);   /* 2 pi fc / fs, in base 2 */
-            amp = vo->vel * lvl * gcomp;
-            pp = vo->pan * spread;
+            amp = vo->vel * p->lvl * p->gcomp;
+            pp = vo->pan * p->spread;
             gl = 0.75f * (1.0f - 0.5f * pp);
             gr = 0.75f * (1.0f + 0.5f * pp);
             for (j = 0; j < CHUNK; j++) {
                 float s1, s2, o, x, y;
                 if (vo->gate) {
                     if (vo->stage == 0) {
-                        vo->env += (1.3f - vo->env) * ka;
+                        vo->env += (1.3f - vo->env) * p->ka;
                         if (vo->env >= 1.0f) {
                             vo->env = 1.0f;
                             vo->stage = 1;
                         }
                     } else {
-                        vo->env += (sus - vo->env) * kd;
+                        vo->env += (p->sus - vo->env) * p->kd;
                     }
                 } else {
-                    vo->env += (0.0f - vo->env) * kr;
+                    vo->env += (0.0f - vo->env) * p->kr;
                 }
-                vo->ph1 += inc * r_up;
+                vo->ph1 += inc * p->r_up;
                 if (vo->ph1 >= 1.0f)
                     vo->ph1 -= 1.0f;
-                vo->ph2 += inc * r_dn;
+                vo->ph2 += inc * p->r_dn;
                 if (vo->ph2 >= 1.0f)
                     vo->ph2 -= 1.0f;
                 vo->phs += inc * 0.5f;
                 if (vo->phs >= 1.0f)
                     vo->phs -= 1.0f;
-                s1 = (2.0f * vo->ph1 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph1 - 0.5f) - 1.0f) * w;
-                s2 = (2.0f * vo->ph2 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph2 - 0.5f) - 1.0f) * w;
-                o = (s1 + s2) * 0.5f + fm_sin_turns(vo->phs) * sublvl;
-                x = o - kres * vo->lp2;
+                s1 = (2.0f * vo->ph1 - 1.0f) * (1.0f - p->w) + (4.0f * fm_fabsf(vo->ph1 - 0.5f) - 1.0f) * p->w;
+                s2 = (2.0f * vo->ph2 - 1.0f) * (1.0f - p->w) + (4.0f * fm_fabsf(vo->ph2 - 0.5f) - 1.0f) * p->w;
+                o = (s1 + s2) * 0.5f + fm_sin_turns(vo->phs) * p->sublvl;
+                x = o - p->kres * vo->lp2;
                 vo->lp1 += (x - vo->lp1) * a;
                 vo->lp2 += (vo->lp1 - vo->lp2) * a;
                 y = vo->lp2 * vo->env * amp;
@@ -419,19 +877,48 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 vo->env = 0.0f;
             }
         }
+        {   /* the drums, summed and put through a bus low-pass (two poles) that closes as AGE rises: dull and a little furry */
+            float dl[CHUNK], dr[CHUNK], kb = lp_coef(5200.0f - 2400.0f * age);
+            uint32_t j;
+            for (j = 0; j < CHUNK; j++)
+                dl[j] = dr[j] = 0.0f;
+            for (t = 0; t < NDRUM; t++) {
+                dv_t *d = &dv[t];
+                if (!d->on)
+                    continue;
+                for (j = 0; j < CHUNK; j++) {
+                    float s = drum_sample(t, d);
+                    dl[j] += s * DPAN_L[t];
+                    dr[j] += s * DPAN_R[t];
+                }
+            }
+            for (j = 0; j < CHUNK; j++) {
+                db1l += (dl[j] - db1l) * kb;
+                db2l += (db1l - db2l) * kb;
+                db1r += (dr[j] - db1r) * kb;
+                db2r += (db1r - db2r) * kb;
+                mixl[c + j] += db2l;
+                mixr[c + j] += db2r;
+            }
+            db1l = fm_flush(db1l);
+            db2l = fm_flush(db2l);
+            db1r = fm_flush(db1r);
+            db2r = fm_flush(db2r);
+        }
     }
-    {   /* the hiss is part of the sound of playing, as on tape: it follows the notes, in fast and out in about half a second */
-        for (v = 0; v < NVOICE; v++)
-            if (vc[v].note >= 0)
-                hgate_to = 1.0f;
-    }
+    for (v = 0; v < NVOICE; v++)
+        if (vc[v].note >= 0)
+            hgate_to = 1.0f;
+    for (t = 0; t < NDRUM; t++)
+        if (dv[t].on)
+            hgate_to = 1.0f;
     for (i = 0; i < n; i++) {
         float h, nz;
-        hgate += (hgate_to - hgate) * (hgate_to > hgate ? 0.003f : 0.00009f);
+        hgate += (hgate_to - hgate) * (hgate_to > hgate ? 0.003f : 0.00009f);   /* the hiss follows the sound: in fast, out in a quarter second */
         gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
         rnd = rnd * 1664525u + 1013904223u;                      /* hiss: noise between about 300 Hz and 2 kHz, soft at both ends */
         nz = ((float)(rnd >> 8) / 8388608.0f) - 1.0f;
-        hs1 += (nz - hs1) * 0.22f;                               /* two poles down from about 1.6 kHz */
+        hs1 += (nz - hs1) * 0.22f;
         hs2 += (hs1 - hs2) * 0.22f;
         hs3 += (hs2 - hs3) * 0.04f;                              /* and its slow part taken away (about 300 Hz) */
         h = (hs2 - hs3) * hiss_amp * hiss_mod * hgate;
@@ -447,10 +934,17 @@ void app_panic(void)
     uint32_t v;
     voice_note = -1;
     ev_r = ev_w;
+    clk_run = 0;
+    clk_step = -1;
+    for (v = 0; v < NTRK; v++)
+        pend[v].left = -1;
+    for (v = 0; v < NDRUM; v++)
+        dv[v].on = 0;
     for (v = 0; v < NVOICE; v++) {
         vc[v].note = -1;
         vc[v].env = 0.0f;
         vc[v].gate = 0;
+        vc[v].gate_left = 0;
     }
 }
 
@@ -484,6 +978,8 @@ void app_init(void)
     preset_load(1, 1);
     settings_load();
     play_mt = 2;
+    clock_stop();                            /* nothing waiting, nothing running (a zero would mean a hit due now) */
+    want_pat = 0;
 }
 
 /* --------------------------------------------------------------------- UI --- */
@@ -559,6 +1055,10 @@ static int same_text(const char *a, const char *b)
 }
 
 static int is_melodic(int32_t t) { return t >= 4 && t <= 6; }
+/* what each drum step's sound number means: KICK DEEP/SHORT, SNARE FULL/GHOST, HATS CLOSED/OPEN, PERC the five */
+static const uint8_t VAR_N[4] = {2, 2, 2, 5};
+static const char *const VAR_NAME[4][5] = {{"DEEP", "SHRT"}, {"FULL", "GHST"}, {"CLSD", "OPEN"}, {"RIM", "CLAP", "TOM", "SHKR", "BELL"}};
+static void audition(int32_t t, const step_t *st) { ev_push(EV_AUDITION, (uint32_t)t, st->note, st->vel); }
 
 void app_say(const char *a, const char *b)
 {
@@ -584,11 +1084,12 @@ void app_say(const char *a, const char *b)
 }
 
 /* the pages of the current screen, and a parameter's place and words */
+static int32_t npages(int32_t scr) { return (scr == SC_SOUND && ui.trk < 4) ? 1 : SCR_PAGES[scr]; }
 static const page_t *pages_of(int32_t scr)
 {
     switch (scr) {
     case SC_SOUND:
-        return SOUND_PG;
+        return ui.trk < 4 ? DRUM_PG : SOUND_PG;
     case SC_FX:
         return FX_PG;
     case SC_GLO:
@@ -603,7 +1104,7 @@ static uint8_t *par_ptr(int32_t scr, int32_t pg, int32_t i)
 {
     switch (scr) {
     case SC_SOUND:
-        return &snd[ui.mtrk][pg * 4 + i];
+        return ui.trk < 4 ? &drum[ui.trk][i] : &snd[ui.mtrk][pg * 4 + i];
     case SC_FX:
         return pg == 0 ? &snd[ui.mtrk][16 + i] : &g[G_FX0 + i];
     case SC_GLO:
@@ -714,6 +1215,8 @@ static void goto_screen(int32_t scr, int32_t pg)
 static void select_track(int32_t t)
 {
     ui.trk = (uint8_t)t;
+    if (ui.page >= npages(ui.scr))
+        ui.page = 0;
     if (is_melodic(t)) {
         ui.mtrk = (uint8_t)(t - 4);
         play_mt = ui.mtrk;
@@ -756,8 +1259,11 @@ static void param_turn(const par_t *p, uint8_t *v, int32_t e)
 
 static void step_turn(int32_t knob, int32_t e)   /* the held step, by K1..K4 */
 {
-    step_t *st = &pat[ui.pat][ui.trk][ui.held];
+    step_t *st;
     char t[24];
+    if (ui.trk >= NTRK || ui.held < 0)
+        return;
+    st = &pat[ui.pat][ui.trk][ui.held];
     st->on = 1;
     ui.held_edit = 1;
     if (knob == 0) {
@@ -765,10 +1271,13 @@ static void step_turn(int32_t knob, int32_t e)   /* the held step, by K1..K4 */
             st->note = (uint8_t)clamp((int32_t)st->note + e, 24, 108);
             note_name(st->note, t);
             app_say("NOTE", t);
+            audition(ui.trk, st);
+        } else if (ui.trk < 4) {
+            st->note = (uint8_t)clamp((int32_t)st->note + e, 0, (int32_t)VAR_N[ui.trk] - 1);
+            app_say("SOUND", VAR_NAME[ui.trk][st->note]);
+            audition(ui.trk, st);
         } else {
-            st->note = (uint8_t)clamp((int32_t)st->note + e, 0, 3);
-            int_text(st->note + 1, t);
-            app_say("SOUND", t);
+            st->note = 0;
         }
     } else if (knob == 1) {
         st->vel = (uint8_t)clamp((int32_t)st->vel + e * 2, 1, 127);
@@ -832,6 +1341,8 @@ static void step_key_down(uint32_t k)
     if (s >= 0) {
         step_t *st = &pat[ui.pat][ui.trk][s];
         st->on = (uint8_t)!st->on;
+        if (st->on)
+            audition(ui.trk, st);            /* hear what you put in */
         ui.held = (int8_t)s;
         ui.held_edit = 0;
         ui.redraw = 1;
@@ -917,7 +1428,7 @@ static void button_up(uint32_t k)
         ui.play_dn = 0;
         if (!ui.play_g) {
             ui.playing = (uint8_t)!ui.playing;
-            ui.play_t0 = plat_ms();
+            ev_push(ui.playing ? EV_START : EV_STOP, 0, 0, 0);
             app_say(ui.playing ? "PLAY" : "STOP", "");
         }
     }
@@ -928,13 +1439,19 @@ static void encoder_turn(uint32_t k, int32_t e)
     if (k == EN_SELECT) {
         if (ui.scr == SC_HOME) {             /* HOME has no pages: SELECT picks the track */
             select_track((ui.trk + (e > 0 ? 1 : NTRK - 1)) % NTRK);
-        } else if (SCR_PAGES[ui.scr] > 1) {
-            int32_t n = SCR_PAGES[ui.scr];
+        } else if (ui.scr == SC_STEP) {      /* SELECT sets this track's length: tracks of different lengths drift against each other */
+            uint8_t *ln = &plen[ui.pat][ui.trk];
+            char t[8];
+            *ln = (uint8_t)clamp((int32_t)*ln + e, 1, NSTEP);
+            int_text(*ln, t);
+            app_say("LENGTH", t);
+        } else if (npages(ui.scr) > 1) {
+            int32_t n = npages(ui.scr);
             ui.page = (uint8_t)((ui.page + (e > 0 ? 1 : n - 1)) % n);
             ui.redraw = 1;
             app_say(SCR_NAME[ui.scr], pages_of(ui.scr)[ui.page].name);
         } else {
-            app_say("SELECT", ui.scr == SC_STEP ? "BLACK KEYS" : "SOON");
+            app_say("SELECT", "SOON");
         }
     } else if (k == EN_ALGO) {
         app_say("ENGINE", "FM SOON");
@@ -942,6 +1459,7 @@ static void encoder_turn(uint32_t k, int32_t e)
         char t[8];
         if (ui.scr == SC_HOME) {
             ui.pat = (uint8_t)clamp((int32_t)ui.pat + e, 0, NPAT - 1);
+            want_pat = ui.pat;               /* a running song moves to it at the next bar */
             int_text(ui.pat + 1, t);
             app_say("PATTERN", t);
         } else if (is_melodic(ui.trk)) {
@@ -952,6 +1470,8 @@ static void encoder_turn(uint32_t k, int32_t e)
                 set_dirty = 1;
             }
             app_say("PRESET", PRESET[p].name);
+        } else if (ui.trk < 4) {
+            app_say("KIT", "DUST");
         } else {
             app_say("KIT", "SOON");
         }
@@ -1066,13 +1586,12 @@ static void frame(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
     cv_rect(x + w - 1, y, 1, h, c);
 }
 
-static int32_t playhead(void)                /* the 16th note under the (silent) playhead, -1 when stopped */
+static int32_t playhead_of(int32_t t)        /* the step this track is sounding, -1 when stopped or showing another pattern */
 {
-    uint32_t d;
-    if (!ui.playing)
+    int32_t cs = clk_step;
+    if (!ui.playing || cs < 0 || disp_pat != ui.pat)
         return -1;
-    d = (plat_ms() - ui.play_t0) * (uint32_t)g[G_TEMPO] * 4u / 60000u;
-    return (int32_t)(d % NSTEP);
+    return cs % (int32_t)plen[ui.pat][t];
 }
 
 static void head(uint32_t now)
@@ -1118,7 +1637,6 @@ static void draw_home(uint32_t now)
 {
     char t[24], u[12];
     uint32_t i, s;
-    int32_t ph = playhead();
     static const char *const AGEWORD[4] = {"CLEAN RECORDING", "WORN IN", "A TIRED PROJECTOR", "FOUND IN A LOFT"};
     int_text(g[G_TEMPO], t);
     text_cat(t, " BPM");
@@ -1138,7 +1656,9 @@ static void draw_home(uint32_t now)
         for (s = 0; s < NSTEP; s++) {
             const step_t *st = &pat[ui.pat][i][s];
             uint16_t c = st->on ? mix565(C_BG, TRK_COL[i], 45 + st->prob * 55 / 100) : C_RULE;
-            if ((int32_t)s == ph)
+            if (s >= plen[ui.pat][i])        /* past this track's length: it never plays there */
+                c = mix565(C_BG, C_RULE, 35);
+            else if ((int32_t)s == playhead_of((int32_t)i))
                 c = st->on ? C_TEXT : C_MUTE;
             cv_rect(46 + (int32_t)s * 12, y, 10, 8, c);
         }
@@ -1162,13 +1682,18 @@ static void draw_step(void)
 {
     char t[24];
     uint32_t i;
-    int32_t ph = playhead();
+    int32_t ph = playhead_of(ui.trk);
     uint16_t col = TRK_COL[ui.trk];
     t[0] = 0;
     text_cat(t, TRK_NAME[ui.trk]);
     cv_text(8, 33, &FONT_S, t, col);
     {
         char n[12];
+        int_text(plen[ui.pat][ui.trk], n);
+        t[0] = 0;
+        text_cat(t, "LEN ");
+        text_cat(t, n);
+        text_c(130, 36, &FONT_XS, t, C_MUTE);
         int_text(ui.pat + 1, n);
         t[0] = 0;
         text_cat(t, "PATTERN ");
@@ -1179,12 +1704,14 @@ static void draw_step(void)
         const step_t *st = &pat[ui.pat][ui.trk][i];
         int32_t x = 8 + (int32_t)(i % 8u) * 28, y = 54 + (int32_t)(i / 8u) * 40;
         uint16_t c = st->on ? mix565(C_BG, col, 40 + st->prob * 60 / 100) : C_RULE;
+        if (i >= plen[ui.pat][ui.trk])
+            c = mix565(C_BG, C_RULE, 35);
         cv_rect(x, y, 26, 34, c);
         if (st->on) {
             if (is_melodic(ui.trk) || ui.trk == 7)
                 note_name(st->note, t);
             else
-                int_text(st->note + 1, t);
+                t[0] = 0, text_cat(t, VAR_NAME[ui.trk][st->note < VAR_N[ui.trk] ? st->note : 0]);
             text_c(x + 13, y + 4, &FONT_XS, t, C_BG);
         }
         int_text((int32_t)i + 1, t);
@@ -1205,7 +1732,7 @@ static void draw_step(void)
                 if (is_melodic(ui.trk) || ui.trk == 7)
                     note_name(st->note, t);
                 else
-                    int_text(st->note + 1, t);
+                    t[0] = 0, text_cat(t, VAR_NAME[ui.trk][st->note < VAR_N[ui.trk] ? st->note : 0]);
             } else if (i == 1)
                 int_text(st->vel, t);
             else if (i == 2) {
@@ -1221,7 +1748,7 @@ static void draw_step(void)
         }
     } else {
         text_c(120, 136, &FONT_XS, "HOLD A STEP KEY AND TURN K1 TO K4", C_MUTE);
-        text_c(120, 150, &FONT_XS, "THE STEPS ARE SILENT UNTIL MILESTONE 2", C_RULE);
+        text_c(120, 150, &FONT_XS, "SELECT: LENGTH", C_RULE);
     }
     for (i = 0; i < NTRK; i++) {             /* the tracks: the black keys 1 to 8 */
         int32_t x = 4 + (int32_t)i * 29;
@@ -1236,7 +1763,7 @@ static void draw_params(void)
 {
     const page_t *pg = &pages_of(ui.scr)[ui.page];
     char t[48];
-    uint32_t i, np = SCR_PAGES[ui.scr];
+    uint32_t i, np = (uint32_t)npages(ui.scr);
     t[0] = 0;
     text_cat(t, SCR_NAME[ui.scr]);
     if (!same_text(SCR_NAME[ui.scr], pg->name)) {
@@ -1246,10 +1773,16 @@ static void draw_params(void)
     cv_text(8, 32, &FONT_S, t, C_TEXT);
     if (ui.scr == SC_SOUND || (ui.scr == SC_FX && ui.page == 0)) {
         t[0] = 0;
-        text_cat(t, TRK_NAME[ui.mtrk + 4]);
-        text_cat(t, " ");
-        text_cat(t, PRESET[pre[ui.mtrk]].name);
-        text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
+        if (ui.scr == SC_SOUND && ui.trk < 4) {
+            text_cat(t, TRK_NAME[ui.trk]);
+            text_cat(t, " DUST");
+            text_r(232, 36, &FONT_XS, t, TRK_COL[ui.trk]);
+        } else {
+            text_cat(t, TRK_NAME[ui.mtrk + 4]);
+            text_cat(t, " ");
+            text_cat(t, PRESET[pre[ui.mtrk]].name);
+            text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
+        }
     }
     if (!pg->n) {                            /* a page that is only SOON */
         text_c(120, 84, &FONT_L, "SOON", C_MUSTARD);
@@ -1390,8 +1923,8 @@ void app_frame(void)
         last_midi = midi_count;
         ui.redraw = 1;
     }
-    ph = playhead();
-    if ((uint32_t)ph != last_ph) {           /* the silent playhead moves */
+    ph = ui.playing ? clk_step : -1;
+    if ((uint32_t)ph != last_ph) {           /* the playhead moves */
         last_ph = (uint32_t)ph;
         ui.redraw = 1;
     }
@@ -1487,6 +2020,16 @@ int app_expect(const char *what, int *got)
         *got = snd[ui.mtrk][1];
     else if (!strncmp(what, "snd", 3))       /* sndN: the selected melodic track's parameter N (page order) */
         *got = snd[ui.mtrk][atoi(what + 3) % NSND];
+    else if (!strncmp(what, "trig", 4))      /* trigN: hits so far of track N (the clock's own count) */
+        *got = (int)trig_n[atoi(what + 4) & 7];
+    else if (!strncmp(what, "gap", 3))       /* gapN: samples between the last two hits of track N */
+        *got = (int)trig_gap[atoi(what + 3) & 7];
+    else if (!strcmp(what, "clock"))         /* the step sounding now, -1 stopped */
+        *got = clk_step;
+    else if (!strcmp(what, "len"))           /* the selected track's length */
+        *got = plen[ui.pat][ui.trk];
+    else if (!strncmp(what, "drum", 4))      /* drumNM: drum N's parameter M (TUNE DECAY TONE LEVEL) */
+        *got = drum[(what[4] - '0') & 3][(what[5] - '0') & 3];
     else if (!strcmp(what, "voices")) {      /* voices sounding */
         for (i = 0; i < NVOICE; i++)
             n += vc[i].note >= 0;

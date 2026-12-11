@@ -50,9 +50,47 @@ Only the octave and the MELODY track's preset, in the template's 8-byte settings
 
 Firmware builds, all checks ok: 102,944 B of flash, 40,788 B of 98,304 B RAM (up from 28 KB because of the patterns). `fm1.toml`'s `screenshot` path now points at `app/docs/img/screen-playing.png` (it was relative to the wrong folder).
 
-## Next: milestone 2 (Sequencer and drums)
+## Milestone 2 (Sequencer and drums): built, waiting for Ashveen's ears
 
-The clock, 8 tracks, step entry, transport, swing, micro-timing, probability, patterns; the four drum voices and one kit.
+**The clock.** It counts samples inside the audio code, so the beat does not wobble with the screen. At 90 BPM a sixteenth note is 7350 samples. SWING delays every second step (58% means a pair of steps is split 58/42). Each step looks one step ahead, so a nudge (TIMING, plus or minus 50% of a step) can place a hit early or late. PROBABILITY is rolled once when the hit is scheduled. TIMING DRIFT (GLOBAL, MORE) adds a random lateness that grows with AGE, so a worn tape plays a little looser. A hit lands within one 32-sample chunk (0.7 ms) of its exact time.
+
+**Track lengths.** SELECT on the STEP screen sets the selected track's length from 1 to 16. Tracks of different lengths drift against each other (polymeter). The cells past a track's length are dim on HOME and STEP.
+
+**Pattern changes.** PRESET on HOME picks the pattern. While playing, the change waits for the next bar line (step 16).
+
+**Transport.** PLAY starts from step 1 and stops cleanly (held song notes are released, keys you hold keep playing). The playhead on HOME and STEP is the real one, per track.
+
+**The four drums** are small voices of my own, outside the six analog voices. They are tuned to be soft, dull and dusty: gentle attacks, sample-and-hold grit on the snare's noise, a two-pole drum bus filter at 5.2 kHz that closes to 2.8 kHz as AGE rises, and a soft clip. Each has TUNE, DECAY, TONE and LEVEL on the SOUND screen (EDIT button).
+
+| Track | Sounds (K1 on a held step) | What it is |
+| --- | --- | --- |
+| KICK | DEEP, SHRT | a sine that sinks from about 100 Hz to 47 Hz, soft at the front |
+| SNARE | FULL, GHST | gritty noise over a short low body; GHST is a quiet ghost note |
+| HATS | CLSD, OPEN | dull metal and noise; a closed hit cuts an open one |
+| PERC | RIM, CLAP, TOM, SHKR, BELL | five small sounds, one per step |
+
+Measured in the host (peak in dBFS, time to fall 20 dB and 40 dB, brightness): kick deep -20.3, 750 ms, 1360 ms, 113 Hz; kick short -20.4, 320 ms, 570 ms; snare full -22.5, 180 ms, 490 ms, 3.8 kHz; snare ghost -28; closed hat -32, 41 ms, 115 ms, 4.4 kHz; open hat 136 ms, 415 ms; rim 46 ms; clap 160 ms; tom 355 ms; shaker -31; bell 620 ms, 1590 ms.
+
+**Bass, chords and melody steps play** with their own presets, on the six analog voices (up from four). They can still steal voices from each other and from the keys. Chords play single notes until milestone 4.
+
+**The starter beat** is in pattern 1: kick on 1, 8 and 11, snare on 5 and 13 (a little late), closed hats on the even steps with an open one on 16, a rim and a bell with probability, a C minor bass line, two pad notes and a sparse melody. Patterns are not saved until milestone 8, so reloading the emulator brings the starter beat back and loses your edits.
+
+**What changed in the screens.** The STEP screen shows each track's length, drum sound names in the cells and on K1, and auditions a step when you switch it on or turn K1. SWING and TIMING DRIFT are live. The BROADCAST track still shows the melodic pages (milestone 7 gives it its own).
+
+### Tests
+`app/tests/sequencer.txt` (new) checks the clock with AGE at 0 so nothing is random: swing 58% and 50% gaps to within one chunk, the 4% nudge, a kick at 0% probability never playing, a 3-step hat track against 16-step ones (8 hits in 11 steps), a pattern change waiting for the bar line, the transport stopping, tails dying out, and peak level between -30 and -1 dBFS. `skeleton.txt` changed because of Pirogue decisions: it now selects an empty pattern before the STEP checks (pattern 1 holds the starter beat), the polyphony test uses six voices, and a step you switch on is auditioned. `basic.txt` and `companion.txt` are untouched in this milestone.
+
+### Build
+Firmware image 117,860 B, RAM .data+.bss 41,804 B of 98,304, pool 73,816 B of 344,064; all size and register checks pass. The host's render takes about 0.1% of real time (a host CPU number, not a device one).
+
+### Known gaps
+- Drum voices all render on the one core; the second core and CPU measurements belong to milestone 3.
+- BROADCAST has no sound yet.
+- The kit is called DUST, and PRESET on a drum track says so. More kits arrive in milestone 9.
+- Playing hits are fired at 32-sample resolution, so two hits meant to be together can be up to 0.7 ms apart.
+
+## Next: milestone 3 (FM engine, voice reserves, second core)
+
 Begin with a plan and wait for the go-ahead.
 
 ## Ashveen must do by hand

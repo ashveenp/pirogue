@@ -1,0 +1,91 @@
+# Milestone 2: the clock, swing, timing, probability, track lengths, pattern change and the starter beat.
+# AGE is 0 here so nothing is random: the gaps below are exact (to one 32-sample chunk, 0.7 ms).
+turn K1 -10
+wait 30
+expect age 0
+expect swing 58
+expect tempo 90
+expect clock -1
+# --- the starter beat: kick on steps 1, 8 and 11; at 90 BPM and 58% swing a pair of steps is 14700 samples
+peakreset
+tap PLAY
+wait 100
+expect playing 1
+expect voices >0
+wait 1850
+expect clock 11
+expect trig0 3
+expect trig2 6
+# step 8 to step 11 is 6174 + 8526 + 6174, minus the 4% nudge the step 8 kick has: 20580 samples
+expect gap0 >20520
+expect gap0 <20640
+wait 850
+# step 11 to the next bar's step 1: three long and three short steps, 44100 samples
+expect trig0 4
+expect gap0 >44040
+expect gap0 <44160
+expect peak_db_max -1
+expect peak_db_min -30
+# stopping: the clock is off and the hits stop
+tap PLAY
+wait 30
+expect playing 0
+expect clock -1
+wait 7000
+expect voices 0
+# --- swing 50 is straight: step 8 to step 11 is three equal steps (22050) minus the 294 nudge
+turn K2 -8
+wait 30
+expect swing 50
+tap PLAY
+wait 1950
+expect gap0 >21700
+expect gap0 <21820
+tap PLAY
+wait 7000
+# --- probability: a kick on step 1 at 0% never plays (steps 8 and 11 still do)
+tap SEQ
+wait 30
+tapkey b0
+wait 30
+expect track 0
+key w0 down
+wait 30
+turn K3 -20
+wait 30
+expect stepprob 0
+key w0 up
+tap SEQ
+wait 30
+tap PLAY
+wait 1950
+expect trig0 2
+tap PLAY
+wait 7000
+# --- track lengths: hats of 3 steps against the others of 16 (hits on steps 1, 3, 4, 6, 7, 9, 10, 12)
+tap SEQ
+wait 30
+tapkey b2
+wait 30
+expect track 2
+turn SELECT -13
+wait 30
+expect len 3
+tap SEQ
+wait 30
+tap PLAY
+wait 1950
+expect trig2 8
+tap PLAY
+wait 7000
+# --- a pattern change waits for the bar line: pattern 2 is empty, so after the first bar nothing more plays
+tap PLAY
+wait 500
+turn PRESET 1
+wait 3500
+expect pattern 1
+expect trig0 2
+expect clock >22
+tap PLAY
+wait 7000
+expect voices 0
