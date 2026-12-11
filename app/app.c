@@ -7,6 +7,27 @@
  * host/plat_host.c), after the platform: gfx.c and announce.c are in scope. */
 #include "fastmath.h"
 
+/* which build this is: a revision I bump by hand, and the first four hex digits of the build's own fingerprint (a hash of
+ * every source file, so it changes whenever any code does). Shown on HOME and on the CPU page. */
+#define APP_REV "M1.5"
+#ifndef FM1B_BUILD
+#define FM1B_BUILD 0u
+#endif
+static void build_text(char *t)
+{
+    static const char HEX[] = "0123456789ABCDEF";
+    uint32_t b = (uint32_t)FM1B_BUILD >> 16, i;
+    const char *r = APP_REV;
+    for (i = 0; r[i]; i++)
+        t[i] = r[i];
+    t[i++] = ' ';
+    t[i++] = HEX[b >> 12 & 15u];
+    t[i++] = HEX[b >> 8 & 15u];
+    t[i++] = HEX[b >> 4 & 15u];
+    t[i++] = HEX[b & 15u];
+    t[i] = 0;
+}
+
 /* ------------------------------------------------------------- settings --- */
 /* What SAVE keeps in this milestone: the octave and the MELODY track's preset. The rest of the project (patterns, the
  * tracks' sounds, the globals) is kept in memory only until milestone 8. The record is the template's, byte for byte. */
@@ -1094,7 +1115,8 @@ static void draw_home(uint32_t now)
     text_cat(t, "PATTERN ");
     text_cat(t, u);
     text_c(120, 33, &FONT_XS, t, C_TEXT);
-    text_r(232, 33, &FONT_XS, "SONG --", C_MUTE);
+    build_text(t);
+    text_r(232, 33, &FONT_XS, t, C_MUTE);
     for (i = 0; i < NTRK; i++) {             /* the lanes */
         int32_t y = 47 + (int32_t)i * 11;
         cv_text(8, y - 1, &FONT_XS, TRK_SHORT[i], i == ui.trk ? C_TEXT : C_MUTE);
@@ -1220,6 +1242,9 @@ static void draw_params(void)
         text_c(120, 84, &FONT_L, "SOON", C_MUSTARD);
         text_c(120, 122, &FONT_XS, "THE RENDER LOAD, MEASURED, ARRIVES WITH", C_MUTE);
         text_c(120, 134, &FONT_XS, "MILESTONE 3 (THE SECOND CORE)", C_MUTE);
+        build_text(t);
+        text_c(120, 160, &FONT_XS, "BUILD", C_MUTE);
+        text_c(120, 172, &FONT_B, t, C_MUSTARD);
     }
     for (i = 0; i < pg->n; i++) {
         const par_t *p = &pg->p[i];

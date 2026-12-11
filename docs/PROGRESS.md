@@ -31,6 +31,10 @@ The app is PIROGUE, every control does something visible, every screen is drawn,
 - **Live now:** DETUNE, CUTOFF, WAVE, LEVEL, ATTACK, DECAY, SUSTAIN, RELEASE, DRIFT RATE, DRIFT DEPTH, PORTAMENTO, VIBRATO, FILTER ENV, RESONANCE, SUB, SPREAD (a fourth TONE page on SOUND), TEMPO (the playhead) and AGE. Everything else you can turn is stored and shown with an orange SOON.
 - **Patterns:** 16 patterns of 8 tracks of 16 steps are held in memory (10 KB of RAM). They make no sound and are not saved until milestone 8.
 
+### Which build is this?
+
+HOME shows a build stamp at the top right (for example `M1.5 B84A`): a revision I bump by hand, and the first four hex digits of the build's fingerprint, a hash of every source file (it changes whenever any code does). The CPU page (GLOBAL, page 3) shows it larger. If the stamp in the emulator is not the one named in the latest message, the browser is showing a cached copy: hard-refresh (Ctrl+Shift+R, or Cmd+Shift+R on a Mac) or open the page in a private window.
+
 ### What SAVE keeps for now
 
 Only the octave and the MELODY track's preset, in the template's 8-byte settings record, so `companion.txt` is unchanged. The project (patterns, sounds, globals) needs new store objects and flash offsets, which come with milestone 8.
