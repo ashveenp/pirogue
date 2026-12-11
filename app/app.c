@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.1"
+#define APP_REV "M3.2"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -1921,22 +1921,6 @@ static void foot_label(int32_t i, const char *name, const char *val, uint16_t vc
     text_c(x + 28, 210, &FONT_B, val, vc2);
 }
 
-static void draw_tape(int32_t x, int32_t y)   /* the four tape controls as small bars: WOW, FLUTTER, FILTER, SAT */
-{
-    static const char *const NAME[4] = {"WOW", "FLUT", "FILT", "SAT"};
-    int32_t i;
-    for (i = 0; i < 4; i++) {
-        uint32_t v = g[G_WOW + i];
-        char t[8];
-        int32_t yy = y + i * 12;
-        cv_text(x, yy, &FONT_XS, NAME[i], C_MUTE);
-        cv_rect(x + 36, yy + 5, 66, 5, C_PANEL);
-        cv_rect(x + 36, yy + 5, (int32_t)v * 66 / 100, 5, mix565(C_TEAL, C_ORANGE, (int32_t)v));
-        int_text((int32_t)v, t);
-        text_r(x + 130, yy, &FONT_XS, t, C_TEXT);
-    }
-}
-
 static void draw_home(uint32_t now)
 {
     char t[24], u[12];
@@ -1953,10 +1937,10 @@ static void draw_home(uint32_t now)
     build_text(t);
     text_r(232, 33, &FONT_XS, t, C_MUTE);
     for (i = 0; i < NTRK; i++) {             /* the lanes */
-        int32_t y = 47 + (int32_t)i * 11;
+        int32_t y = 47 + (int32_t)i * 15;
         cv_text(8, y - 1, &FONT_XS, TRK_SHORT[i], i == ui.trk ? C_TEXT : C_MUTE);
         if (i == ui.trk)
-            cv_rect(2, y + 1, 3, 6, TRK_COL[i]);
+            cv_rect(2, y + 2, 3, 8, TRK_COL[i]);
         for (s = 0; s < NSTEP; s++) {
             const step_t *st = &pat[ui.pat][i][s];
             uint16_t c = st->on ? mix565(C_BG, TRK_COL[i], 45 + st->prob * 55 / 100) : C_RULE;
@@ -1964,14 +1948,13 @@ static void draw_home(uint32_t now)
                 c = mix565(C_BG, C_RULE, 35);
             else if ((int32_t)s == playhead_of((int32_t)i))
                 c = st->on ? C_TEXT : C_MUTE;
-            cv_rect(46 + (int32_t)s * 12, y, 10, 8, c);
+            cv_rect(46 + (int32_t)s * 12, y, 10, 11, c);
         }
     }
-    draw_tape(8, 138);
     t[0] = 0;
     text_cat(t, "TRACK ");
     text_cat(t, TRK_NAME[ui.trk]);
-    text_r(232, 140, &FONT_XS, t, TRK_COL[ui.trk]);
+    text_r(232, 172, &FONT_XS, t, TRK_COL[ui.trk]);
     for (i = 0; i < 4u; i++) {
         int_text(g[HOME_K[i].idx], t);
         foot_label((int32_t)i, HOME_K[i].name, t, C_MUSTARD);
@@ -2121,7 +2104,26 @@ static void draw_params(void)
         text_c(120, 162, &FONT_XS, "BUILD", C_MUTE);
         text_c(120, 174, &FONT_B, t, C_MUSTARD);
     }
-    for (i = 0; i < pg->n; i++) {
+    if (pg->n == 4u) {                       /* four parameters: a grid of tiles, K1 K2 over K3 K4 */
+        for (i = 0; i < 4u; i++) {
+            const par_t *p = &pg->p[i];
+            uint32_t v = *par_ptr(ui.scr, ui.page, (int32_t)i);
+            int32_t x = 6 + (int32_t)(i & 1u) * 118, y = 52 + (int32_t)(i >> 1) * 72, w;
+            t[0] = 0;
+            par_text(p, v, t);
+            cv_rect(x, y, 110, 64, C_PANEL);
+            frame(x, y, 110, 64, p->live ? C_RULE : mix565(C_PANEL, C_RULE, 50));
+            w = cv_text(x + 8, y + 6, &FONT_XS, p->name, C_MUTE);
+            if (!p->live)
+                cv_text(w + 6, y + 6, &FONT_XS, "SOON", C_ORANGE);
+            text_c(x + 55, y + 20, p->words ? &FONT_B : &FONT_L, t, p->live ? C_MUSTARD : C_MUTE);
+            if (!p->words) {                 /* a bar for a number, none for a choice of words */
+                cv_rect(x + 8, y + 54, 94, 5, C_BG);
+                cv_rect(x + 8, y + 54, (int32_t)(v - p->lo) * 94 / (int32_t)(p->hi - p->lo), 5, p->live ? C_TEAL : C_RULE);
+            }
+        }
+    }
+    for (i = 0; pg->n != 4u && i < pg->n; i++) {
         const par_t *p = &pg->p[i];
         uint32_t v = *par_ptr(ui.scr, ui.page, (int32_t)i);
         int32_t y = 54 + (int32_t)i * 32, w;
