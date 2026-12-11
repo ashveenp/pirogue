@@ -102,9 +102,9 @@ wait 7000
 # --- a pattern change waits for the bar line: pattern 2 is empty, so after the first bar nothing more plays
 tap PLAY
 wait 500
-turn PRESET 1
+turn PRESET 4
 wait 3500
-expect pattern 1
+expect pattern 4
 expect trig0 2
 expect clock >22
 tap PLAY

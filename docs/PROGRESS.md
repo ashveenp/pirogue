@@ -151,6 +151,18 @@ Sound selection is now two steps. ALGO picks the family (EMBER, DEW, PEWTER, HAZ
 
 Design principle added: never more than four pages on a screen, and pages follow the order of the buttons. SOUND pages are EDIT, TONE (the SEL button), ENV, LFO. GLO has TIME (tempo, swing, DRUM AGE, timing drift), TAPE, SCALE (moved here from its own screen; still SOON) and SYSTEM (MIDI channel, clock, cores, and the load text). The old MORE and CPU pages are gone. Tests changed because of these decisions: `voices.txt` (families, PRESET inside a family, every one of the 30 presets sounds), `skeleton.txt` (buttons and pages), `sequencer.txt` (timing drift is on TIME), `cores1.txt` and `voices.txt` (CORES is K3 on SYSTEM), `screens.txt`. The starter beat is bit-identical. All 8 scripts pass and the firmware builds.
 
+## Revision 3.8: three more patterns
+
+Patterns 2, 3 and 4 hold music now (pattern 5 on is empty). A track's sound belongs to the track, not the pattern, so the table says which sounds each pattern was written for. Pattern 1 (the starter beat) is unchanged.
+
+| Pattern | Idea | MELODY | CHORDS | BASS |
+| --- | --- | --- | --- | --- |
+| 2 | Bells and fifths, C minor, ten-note melody over the whole bar | MUSIC BOX (DEW) | ATTIC CHOIR (HAZE) | ROUND BASS (RESIN) |
+| 3 | Sus chords (G sus4 then F sus2) and the 4-3-1 shape; the melody is 15 steps long and slides against the bar | DUST LEAD (EMBER) | WARM PAD (EMBER) | SOFT BASS (EMBER) |
+| 4 | Slow fifths and sixths (D, C), a seven-note bell riff, sparse drums | SCHOOL BELL (PEWTER) | TWO RADIOS (MOIRE) | TAR (RESIN) |
+
+Tests that wanted an empty pattern now use pattern 5. Build stamp M3.8.
+
 ## Next: milestone 4 (Chords and the live lead)
 
 Begin with a plan and wait for the go-ahead. Remember Ashveen's note on AGE (above about 80 is almost unusable): milestone 5 is where to fix it.

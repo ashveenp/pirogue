@@ -21,9 +21,9 @@ expect hash 523034701
 wait 4000
 expect voices 0
 # fill CHORDS with a note on every step (all the same long pad note) and BASS with eight, in an empty pattern
-turn PRESET 1
+turn PRESET 4
 wait 30
-expect pattern 1
+expect pattern 4
 tap SEQ
 wait 30
 tapkey b5
