@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "pirogue",
+  "name": "Ashveen",
+  "author": "Ashveen",
+  "license": "GPL-3.0-only",
+  "tagline": "a groovebox for worn-out, warm electronic music",
+  "description": "The smallest complete firmware for the FM-1, made to be copied. The keys play a simple voice with velocity and pressure, your settings save, MIDI goes in and out over USB and Bluetooth and comes in over TRS, and it works with a screen reader.",
+  "tags": ["synth", "utility"],
+  "install": "https://charlesvestal.github.io/fm1-base/install/",
+  "site": "https://charlesvestal.github.io/fm1-base/",
+  "source": "https://github.com/ashveenp/pirogue",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["usb-audio-in", "usb-audio-out", "velocity", "pressure", "screen-reader", "companion"]
+  }
+}

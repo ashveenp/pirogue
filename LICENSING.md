@@ -1,0 +1,22 @@
+# Licensing
+
+Pirogue is **GPL-3.0-only** (`LICENSE`, and `licence = "GPL-3.0-only"` in `app/fm1.toml`).
+
+## Third-party code
+
+| Part | Licence | Where |
+| --- | --- | --- |
+| fm1-base (platform layer, simulator, emulator, tools) | MPL-2.0, file by file | `base/` (git submodule, pinned) |
+| felucca-bsp (chip and board support) | see its own files | `base/bsp/` (nested submodule) |
+| Barlow fonts | SIL OFL 1.1 | fetched by the build from `base/web/fonts` |
+| JieLi AC79 SDK files used by the build | Apache-2.0 | downloaded at build time, never committed |
+
+`app/` started as a copy of `base/template/` (MPL-2.0, Charles Vestal). Those files keep their own headers.
+
+## Code ported from Felucca
+
+Felucca (github.com/hugelton/Felucca, GPL-3.0-only). Every ported file keeps its copyright header and is listed here.
+
+| Pirogue file | Ported from (Felucca file) | Copyright holder(s) | Notes |
+| --- | --- | --- | --- |
+| (none yet) | | | |
