@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.2"
+#define APP_REV "M3.3"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -2042,6 +2042,14 @@ static void draw_step(void)
     text_c(120, 216, &FONT_XS, "9 COPY    10 PASTE    11 CLEAR", C_MUTE);
 }
 
+static void fill_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
+{
+    int32_t dy;
+    for (dy = -r; dy <= r; dy++) {
+        int32_t w = (int32_t)fm_sqrtf((float)(r * r - dy * dy));
+        cv_rect(cx - w, cy + dy, 2 * w + 1, 1, c);
+    }
+}
 static void draw_params(void)
 {
     const page_t *pg = &pages_of(ui.scr)[ui.page];
@@ -2104,23 +2112,34 @@ static void draw_params(void)
         text_c(120, 162, &FONT_XS, "BUILD", C_MUTE);
         text_c(120, 174, &FONT_B, t, C_MUSTARD);
     }
-    if (pg->n == 4u) {                       /* four parameters: a grid of tiles, K1 K2 over K3 K4 */
+    if (pg->n == 4u) {                       /* four parameters: a 2 by 2 grid of round knobs, K1 K2 over K3 K4 */
         for (i = 0; i < 4u; i++) {
             const par_t *p = &pg->p[i];
             uint32_t v = *par_ptr(ui.scr, ui.page, (int32_t)i);
-            int32_t x = 6 + (int32_t)(i & 1u) * 118, y = 52 + (int32_t)(i >> 1) * 72, w;
+            int32_t cx = 63 + (int32_t)(i & 1u) * 114, y0 = 50 + (int32_t)(i >> 1) * 76, cy = y0 + 24, lit, k;
+            uint16_t col = p->live ? C_TEAL : C_RULE;
+            int32_t w, x;
+            lit = (int32_t)(v - p->lo) * 24 / (int32_t)(p->hi - p->lo);
+            for (k = 0; k <= 24; k++) {      /* the ring: 270 degrees from bottom left over the top to bottom right, lit up to the value */
+                float b2 = 0.75f * 3.14159265f + (float)k / 24.0f * 1.5f * 3.14159265f;
+                int32_t px = cx + (int32_t)(fm_cosf(b2) * 21.0f), py = cy + (int32_t)(fm_sinf(b2) * 21.0f);
+                if (k == lit)
+                    cv_rect(px - 2, py - 2, 5, 5, p->live ? C_MUSTARD : C_MUTE);
+                else
+                    cv_rect(px - 1, py - 1, 3, 3, k < lit ? col : C_PANEL);
+            }
+            fill_disc(cx, cy, 16, C_PANEL);
             t[0] = 0;
             par_text(p, v, t);
-            cv_rect(x, y, 110, 64, C_PANEL);
-            frame(x, y, 110, 64, p->live ? C_RULE : mix565(C_PANEL, C_RULE, 50));
-            w = cv_text(x + 8, y + 6, &FONT_XS, p->name, C_MUTE);
+            if (!p->words)
+                text_c(cx, cy - 8, &FONT_B, t, p->live ? C_MUSTARD : C_MUTE);
+            w = text_w(&FONT_XS, p->name) + (p->live ? 0 : 30);     /* the name under the knob, with SOON after it when not built */
+            x = cx - w / 2;
+            x = cv_text(x, y0 + 48, &FONT_XS, p->name, C_MUTE);
             if (!p->live)
-                cv_text(w + 6, y + 6, &FONT_XS, "SOON", C_ORANGE);
-            text_c(x + 55, y + 20, p->words ? &FONT_B : &FONT_L, t, p->live ? C_MUSTARD : C_MUTE);
-            if (!p->words) {                 /* a bar for a number, none for a choice of words */
-                cv_rect(x + 8, y + 54, 94, 5, C_BG);
-                cv_rect(x + 8, y + 54, (int32_t)(v - p->lo) * 94 / (int32_t)(p->hi - p->lo), 5, p->live ? C_TEAL : C_RULE);
-            }
+                cv_text(x + 6, y0 + 48, &FONT_XS, "SOON", C_ORANGE);
+            if (p->words)                    /* a choice of words does not fit inside: it goes under the name */
+                text_c(cx, y0 + 62, &FONT_B, t, p->live ? C_MUSTARD : C_MUTE);
         }
     }
     for (i = 0; pg->n != 4u && i < pg->n; i++) {
@@ -2139,7 +2158,7 @@ static void draw_params(void)
             cv_rect(10, y + 16, w, 5, p->live ? C_TEAL : C_RULE);
         }
     }
-    for (i = 0; i < np; i++) {               /* the page tabs: SELECT */
+    for (i = 0; np > 1u && i < np; i++) {   /* the page tabs: SELECT (a page on its own needs none) */
         int32_t pitch = 224 / (int32_t)np, x = 8 + (int32_t)i * pitch;
         cv_rect(x, 196, pitch - 4, 14, i == ui.page ? C_MUSTARD : C_PANEL);
         text_c(x + (pitch - 4) / 2, 198, &FONT_XS, pages_of(ui.scr)[i].name, i == ui.page ? C_BG : C_MUTE);
