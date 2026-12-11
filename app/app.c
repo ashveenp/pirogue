@@ -1,47 +1,230 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal */
-/* The template app: every control on the screen as it arrives, by the name the app knows it by (plat.h B_*, EN_*,
- * the keys), and a few of them doing something: the keys play a voice and go out over USB-MIDI (MIDI in plays it
- * too), OCT- / OCT+ set the octave, PRESET the wave, MASTER the volume, SAVE stores the settings; the keys are
- * played with velocity and pressure (lib/touch.h), shown on them. One of each thing the platform offers, kept short. Part of the unity build (device/unity.c, host/plat_host.c), after the platform:
- * gfx.c and announce.c are in scope. */
+ * Copyright (C) 2026 Charles Vestal
+ * Copyright (C) 2026 Ashveen */
+/* PIROGUE, milestone 1 (Skeleton): started from fm1-base's template. Every control does something visible, every
+ * screen is drawn (what is not built yet says SOON), and the keys play one analog voice (four at once): two detuned
+ * saw waves, a low-pass filter, an envelope and a slow pitch drift. Part of the unity build (device/unity.c,
+ * host/plat_host.c), after the platform: gfx.c and announce.c are in scope. */
 #include "fastmath.h"
 
+/* ------------------------------------------------------------- settings --- */
+/* What SAVE keeps in this milestone: the octave and the MELODY track's preset. The rest of the project (patterns, the
+ * tracks' sounds, the globals) is kept in memory only until milestone 8. The record is the template's, byte for byte. */
 #define SET_MAGIC 0x54504C31u            /* "TPL1": the settings record; another magic loads defaults */
 typedef struct {
     uint32_t magic;
     int8_t octave;                       /* -2 .. +2 */
-    uint8_t wave;                        /* 0 sine, 1 triangle */
-    uint8_t ble_off;                     /* Bluetooth switched off (REC held); 0, the default: on */
+    uint8_t wave;                        /* the MELODY track's preset, 0 .. NPRESET-1 */
+    uint8_t ble_off;                     /* unused (no Bluetooth); 0 */
     uint8_t rsv[1];
 } settings_t;
 static settings_t set;
 static uint8_t set_dirty;                /* changed since the last save: SAVE is lit */
 
-static const char *const WAVE_NAME[] = {"SINE", "TRIANGLE"};
-/* the controls by their names in plat.h, in its order */
-static const char *const BTN_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
-                                         "PLAY", "REC", "OCT-", "OCT+"};
-static const char *const ENC_NAME[NE] = {"SELECT", "ALGO", "PRESET", "K1", "K2", "K3", "K4"};
+/* ----------------------------------------------------------------- tables --- */
+#define NTRK 8
+#define NPAT 16
+#define NSTEP 16
+#define NPRESET 4
+#define NSND 16                          /* a melodic track's parameters: 12 for the sound, 4 for the sends */
+#define NG 17                            /* the global parameters */
+
+static const char *const TRK_NAME[NTRK] = {"KICK", "SNARE", "HATS", "PERC", "BASS", "CHORDS", "MELODY", "BROADCAST"};
+static const char *const TRK_SHORT[NTRK] = {"KICK", "SNRE", "HATS", "PERC", "BASS", "CHRD", "MELO", "BCST"};
+static const char *const ROOT_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static const char *const SCALE_NAME[8] = {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "MINOR PENT", "CHROMATIC"};
+static const char *const CLOCK_NAME[3] = {"OFF", "IN", "OUT"};
+static const char *const ONOFF_NAME[2] = {"OFF", "ON"};
+static const char *const CHORD_NAME[8] = {"MIN7", "MIN9", "MAJ7", "MAJ9", "SUS2", "SUS4", "ADD9", "POWER"};
+
+/* the faded palette: warm browns, mustard, dusty teal, faded orange */
+#define C_BG RGB(26, 20, 16)
+#define C_PANEL RGB(44, 34, 27)
+#define C_RULE RGB(74, 58, 45)
+#define C_MUTE RGB(132, 112, 90)
+#define C_TEXT RGB(218, 200, 170)
+#define C_MUSTARD RGB(212, 162, 48)
+#define C_ORANGE RGB(206, 108, 60)
+#define C_TEAL RGB(84, 140, 136)
+static const uint16_t TRK_COL[NTRK] = {RGB(176, 106, 60), RGB(206, 108, 60), RGB(212, 162, 48), RGB(176, 110, 104),
+                                       RGB(84, 140, 136), RGB(116, 170, 150), RGB(150, 160, 96), RGB(160, 140, 190)};
+
+/* a parameter: its name, range, whether it already does something, and its words (enumerations) */
+typedef struct {
+    const char *name;
+    uint8_t lo, hi, live;
+    const char *const *words;
+} par_t;
+typedef struct {
+    const char *name;
+    uint8_t n;                           /* parameters on the page (0: the page is only SOON) */
+    par_t p[4];
+} page_t;
+
+static const page_t SOUND_PG[3] = {
+    {"EDIT", 4, {{"DETUNE", 0, 127, 1, 0}, {"CUTOFF", 0, 127, 1, 0}, {"WAVE", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
+    {"ENV", 4, {{"ATTACK", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"SUSTAIN", 0, 127, 1, 0}, {"RELEASE", 0, 127, 1, 0}}},
+    {"LFO", 4, {{"DRIFT RATE", 0, 127, 1, 0}, {"DRIFT DEPTH", 0, 127, 1, 0}, {"PORTAMENTO", 0, 127, 0, 0}, {"VIBRATO", 0, 127, 0, 0}}},
+};
+static const page_t FX_PG[2] = {
+    {"SENDS", 4, {{"CHORUS", 0, 127, 0, 0}, {"ECHO", 0, 127, 0, 0}, {"REVERB", 0, 127, 0, 0}, {"PAN", 0, 127, 0, 0}}},
+    {"SETTINGS", 4, {{"TAPE", 0, 127, 0, 0}, {"CHORUS RATE", 0, 127, 0, 0}, {"ECHO TIME", 0, 127, 0, 0}, {"REVERB SIZE", 0, 127, 0, 0}}},
+};
+static const page_t GLO_PG[3] = {
+    {"TIME", 4, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 0, 0}, {"AGE", 0, 100, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}}},
+    {"MORE", 3, {{"TIMING DRIFT", 0, 100, 0, 0}, {"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}}},
+    {"CPU", 0, {{0}}},
+};
+static const page_t SCALE_PG[1] = {
+    {"SCALE", 4, {{"ROOT", 0, 11, 0, ROOT_NAME}, {"SCALE", 0, 7, 0, SCALE_NAME}, {"FOLLOW", 0, 1, 0, ONOFF_NAME}, {"CHORD", 0, 7, 0, CHORD_NAME}}},
+};
+
+enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_SCALE, SC_ARP, NSC };
+static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "SCALE", "ARP"};
+static const uint8_t SCR_PAGES[NSC] = {1, 1, 3, 2, 3, 1, 1, 1, 1};
+enum { G_TEMPO, G_SWING, G_AGE, G_DAGE, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 11, G_SCALE, G_FOLLOW, G_CHORD,
+       G_ECHO, G_REVERB };
+
+/* the four analog presets every melodic track can load: DETUNE CUTOFF WAVE LEVEL, ATTACK DECAY SUSTAIN RELEASE,
+ * DRIFT RATE DRIFT DEPTH PORTAMENTO VIBRATO, CHORUS ECHO REVERB PAN */
+static const struct {
+    const char *name;
+    uint8_t p[NSND];
+} PRESET[NPRESET] = {
+    {"TAPE KEYS", {30, 80, 40, 100, 14, 70, 60, 60, 40, 25, 0, 0, 30, 20, 40, 64}},
+    {"WARM PAD", {55, 56, 70, 100, 80, 90, 90, 95, 30, 45, 0, 0, 50, 30, 80, 64}},
+    {"SOFT BASS", {15, 40, 90, 110, 8, 60, 70, 40, 20, 10, 0, 0, 0, 0, 10, 64}},
+    {"DUST LEAD", {40, 95, 10, 90, 20, 50, 80, 70, 55, 35, 0, 0, 20, 45, 50, 64}},
+};
+
+/* ----------------------------------------------------------------- state --- */
+typedef struct {
+    uint8_t on, note, vel, prob;
+    int8_t micro;
+} step_t;
+static step_t pat[NPAT][NTRK][NSTEP];    /* not saved until milestone 8 */
+static step_t clip[NSTEP];
+static uint8_t snd[3][NSND];             /* BASS, CHORDS, MELODY */
+static uint8_t pre[3];                   /* each one's preset */
+static uint8_t g[NG];                    /* the globals, by G_* */
+
+static void preset_load(int32_t mt, int32_t p)
+{
+    uint32_t i;
+    pre[mt] = (uint8_t)p;
+    for (i = 0; i < NSND; i++)
+        snd[mt][i] = PRESET[p].p[i];
+}
+
+static void steps_init(void)
+{
+    static const uint8_t DEF_NOTE[NTRK] = {0, 0, 0, 0, 36, 60, 72, 60};
+    uint32_t p, t, s;
+    for (p = 0; p < NPAT; p++)
+        for (t = 0; t < NTRK; t++)
+            for (s = 0; s < NSTEP; s++) {
+                step_t *st = &pat[p][t][s];
+                st->on = 0;
+                st->note = DEF_NOTE[t];
+                st->vel = 100;
+                st->prob = 100;
+                st->micro = 0;
+            }
+}
+
+static void globals_init(void)
+{
+    static const uint8_t D[NG] = {90, 58, 50, 30, 20, 1, 0, 50, 50, 50, 50, 0, 1, 0, 0, 20, 35};
+    uint32_t i;
+    for (i = 0; i < NG; i++)
+        g[i] = D[i];
+}
 
 /* ------------------------------------------------------------------ voice --- */
-/* one voice, the last note wins; the main loop and MIDI in set it, the audio interrupt plays it */
-static volatile int32_t voice_note = -1;     /* MIDI note, -1 = released */
-static volatile float voice_vel = 1.0f;      /* the note's velocity, 0..1 */
-static float voice_phase, voice_level, gain_now;   /* gain_now glides to MASTER: no step at a block's edge */
+/* four analog voices: two saw waves (WAVE morphs them towards a triangle), DETUNE apart, through two one-pole
+ * low-pass filters, with an attack-decay-sustain-release envelope and a pitch drift (a slow random walk, wider as
+ * AGE goes up). The main loop and MIDI in start them; the audio interrupt plays them. */
+#define NVOICE 4
+typedef struct {
+    int32_t note;                        /* -1: free */
+    float vel, ph1, ph2, env, lp1, lp2, drift;
+    uint8_t gate, stage;                 /* stage 0 attack, 1 decay and sustain */
+    uint32_t age;
+} voice_t;
+static voice_t vc[NVOICE];
+static uint32_t vc_clock;
+static volatile int32_t voice_note = -1;     /* the note pressed last, -1 when it is released (shown) */
+static float gain_now;                       /* gain_now glides to MASTER: no step at a block's edge */
+static volatile uint8_t play_mt;             /* the melodic track whose sound the keys play (0..2) */
+static uint32_t rnd = 0x1234567u;
 
+/* the main loop's notes wait in a small ring for the audio interrupt (so the two never touch a voice together) */
+typedef struct {
+    int16_t note;                        /* -1: every note off */
+    uint8_t vel;                         /* 0: note off */
+} nev_t;
+static nev_t evq[32];
+static volatile uint8_t ev_w, ev_r;
+
+static void ev_push(int32_t note, uint32_t vel)
+{
+    uint8_t w = ev_w, n = (uint8_t)((w + 1u) & 31u);
+    if (n == ev_r)
+        return;
+    evq[w].note = (int16_t)note;
+    evq[w].vel = (uint8_t)vel;
+    ev_w = n;
+}
 static void note_on(int32_t note, uint32_t vel)
 {
-    voice_vel = (float)vel / 127.0f;
     voice_note = note;
+    ev_push(note, vel);
 }
 static void note_off(int32_t note)
 {
     if (voice_note == note)
         voice_note = -1;
+    ev_push(note, 0);
+}
+static void all_notes_off(void)
+{
+    voice_note = -1;
+    ev_push(-1, 0);
 }
 
-static volatile uint32_t midi_last, midi_last_port, midi_count;   /* the last message in (shown), and how many */
+static void voice_on(int32_t note, uint32_t vel)     /* audio interrupt */
+{
+    uint32_t i, pick = 0, best = 0xFFFFFFFFu;
+    for (i = 0; i < NVOICE; i++)             /* a free voice, else the quietest released one, else the oldest */
+        if (vc[i].note < 0) {
+            pick = i;
+            best = 0;
+            break;
+        }
+    if (best) {
+        for (i = 0; i < NVOICE; i++) {
+            uint32_t score = (vc[i].gate ? 0x80000000u : 0u) + vc[i].age;
+            if (score < best) {
+                best = score;
+                pick = i;
+            }
+        }
+    }
+    vc[pick].note = note;
+    vc[pick].vel = 0.15f + 0.85f * (float)vel / 127.0f;
+    vc[pick].gate = 1;
+    vc[pick].stage = 0;
+    vc[pick].age = ++vc_clock;
+}
+static void voice_off(int32_t note)                  /* audio interrupt */
+{
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++)
+        if (vc[i].note == note && vc[i].gate)
+            vc[i].gate = 0;
+}
+
+static volatile uint32_t midi_last, midi_last_port, midi_count;   /* the last message in (kept), and how many */
 static void midi_in(void)                    /* audio interrupt: the packets that came in */
 {
     uint32_t pkt;
@@ -53,30 +236,105 @@ static void midi_in(void)                    /* audio interrupt: the packets tha
             midi_last_port = (uint32_t)port;
             midi_count++;
         }
-        if ((st & 0xF0u) == 0x90u && d2)
-            note_on((int32_t)d1, d2);
-        else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u)
-            note_off((int32_t)d1);
+        if ((st & 0xF0u) == 0x90u && d2) {
+            voice_note = (int32_t)d1;
+            voice_on((int32_t)d1, d2);
+        } else if ((st & 0xF0u) == 0x80u || (st & 0xF0u) == 0x90u) {
+            if (voice_note == (int32_t)d1)
+                voice_note = -1;
+            voice_off((int32_t)d1);
+        }
     }
+}
+
+static float time_coef(uint32_t p)           /* one-pole step per sample for an envelope time: 4 ms .. 3 s */
+{
+    float t = 0.004f * fm_exp2f((float)p / 127.0f * 9.5f);
+    return 1.0f - fm_exp2f(-1.442695f / (t * 44100.0f));
 }
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t i;
-    int32_t note = voice_note;
-    float target = note >= 0 ? 0.25f * voice_vel : 0.0f;
-    float inc = note >= 0 ? 440.0f * fm_exp2f((float)(note - 69) / 12.0f) / 44100.0f : 0.0f;
+    static float mix[APP_BLOCK];
+    uint32_t i, v;
+    const uint8_t *sp = snd[play_mt < 3u ? play_mt : 2u];
     float gain = (float)master_q12 / 4096.0f * 8300000.0f;   /* MASTER, read once a block */
+    float ka = time_coef(sp[4]), kd = time_coef(sp[5]), kr = time_coef(sp[7]), sus = (float)sp[6] / 127.0f;
+    float lvl = (float)sp[3] / 127.0f * 0.5f, w = (float)sp[2] / 127.0f, det = (float)sp[0] / 127.0f * 30.0f;
+    float agescale = (float)g[G_AGE] / 50.0f, ddepth = (float)sp[9] / 127.0f * 50.0f * agescale;
+    float drate = 0.0005f + (float)sp[8] / 127.0f * 0.02f;
+    uint32_t any = 0;
+    while (ev_r != ev_w) {                   /* the main loop's notes */
+        nev_t e = evq[ev_r];
+        ev_r = (uint8_t)((ev_r + 1u) & 31u);
+        if (e.note < 0)
+            for (v = 0; v < NVOICE; v++)
+                vc[v].gate = 0;
+        else if (e.vel)
+            voice_on(e.note, e.vel);
+        else
+            voice_off(e.note);
+    }
     midi_in();
+    for (i = 0; i < n; i++)
+        mix[i] = 0.0f;
+    for (v = 0; v < NVOICE; v++) {
+        voice_t *vo = &vc[v];
+        float cents, inc1, inc2, fc, a, amp;
+        if (vo->note < 0)
+            continue;
+        any = 1;
+        rnd = rnd * 1664525u + 1013904223u;      /* the drift: a random walk, one step a block */
+        vo->drift += (((float)(rnd >> 8) / 8388608.0f) - 1.0f - vo->drift) * drate;
+        cents = vo->drift * ddepth;
+        inc1 = 440.0f * fm_exp2f(((float)(vo->note - 69) * 100.0f + cents + det * 0.5f) / 1200.0f) / 44100.0f;
+        inc2 = 440.0f * fm_exp2f(((float)(vo->note - 69) * 100.0f + cents - det * 0.5f) / 1200.0f) / 44100.0f;
+        fc = 60.0f * fm_exp2f((float)sp[1] / 127.0f * 8.0f + (float)(vo->note - 60) / 24.0f);
+        if (fc > 18000.0f)
+            fc = 18000.0f;
+        a = 1.0f - fm_exp2f(-9.0636f * fc / 44100.0f);   /* 2 pi fc / fs, in base 2 */
+        amp = vo->vel * lvl;
+        for (i = 0; i < n; i++) {
+            float s1, s2, o;
+            if (vo->gate) {
+                if (vo->stage == 0) {
+                    vo->env += (1.3f - vo->env) * ka;
+                    if (vo->env >= 1.0f) {
+                        vo->env = 1.0f;
+                        vo->stage = 1;
+                    }
+                } else {
+                    vo->env += (sus - vo->env) * kd;
+                }
+            } else {
+                vo->env += (0.0f - vo->env) * kr;
+            }
+            vo->ph1 += inc1;
+            if (vo->ph1 >= 1.0f)
+                vo->ph1 -= 1.0f;
+            vo->ph2 += inc2;
+            if (vo->ph2 >= 1.0f)
+                vo->ph2 -= 1.0f;
+            s1 = (2.0f * vo->ph1 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph1 - 0.5f) - 1.0f) * w;
+            s2 = (2.0f * vo->ph2 - 1.0f) * (1.0f - w) + (4.0f * fm_fabsf(vo->ph2 - 0.5f) - 1.0f) * w;
+            o = (s1 + s2) * 0.5f;
+            vo->lp1 += (o - vo->lp1) * a;
+            vo->lp2 += (vo->lp1 - vo->lp2) * a;
+            mix[i] += vo->lp2 * vo->env * amp;
+        }
+        vo->lp1 = fm_flush(vo->lp1);
+        vo->lp2 = fm_flush(vo->lp2);
+        vo->env = fm_flush(vo->env);
+        if (!vo->gate && vo->env < 0.0003f) {
+            vo->note = -1;
+            vo->env = 0.0f;
+        }
+    }
+    (void)any;
     for (i = 0; i < n; i++) {
         float s;
-        voice_level += (target - voice_level) * 0.002f;          /* ~10 ms attack and release */
         gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
-        voice_phase += inc;
-        if (voice_phase >= 1.0f)
-            voice_phase -= 1.0f;
-        s = set.wave ? 4.0f * fm_fabsf(voice_phase - 0.5f) - 1.0f : fm_sinf(voice_phase * 6.2831853f);
-        s *= voice_level * gain_now;
+        s = fm_tanhf(mix[i]) * gain_now;                         /* soft: four loud voices round off, not clip */
         lr[2 * i] = (int32_t)s;
         lr[2 * i + 1] = (int32_t)s;
     }
@@ -84,8 +342,14 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 
 void app_panic(void)
 {
+    uint32_t v;
     voice_note = -1;
-    voice_level = 0.0f;
+    ev_r = ev_w;
+    for (v = 0; v < NVOICE; v++) {
+        vc[v].note = -1;
+        vc[v].env = 0.0f;
+        vc[v].gate = 0;
+    }
 }
 
 /* --------------------------------------------------------------- settings --- */
@@ -97,14 +361,28 @@ static void settings_defaults(void)
     set.ble_off = 0;
 }
 
+static void settings_apply(void)         /* the saved settings in use: the MELODY track's preset */
+{
+    preset_load(2, set.wave);
+}
+
 static void settings_load(void)          /* the saved settings, or the defaults when there are none or they are wrong */
 {
     if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != SET_MAGIC
-        || set.octave < -2 || set.octave > 2 || set.wave > 1u || set.ble_off > 1u)
+        || set.octave < -2 || set.octave > 2 || set.wave >= NPRESET || set.ble_off > 1u)
         settings_defaults();
+    settings_apply();
 }
 
-void app_init(void) { settings_load(); }
+void app_init(void)
+{
+    steps_init();
+    globals_init();
+    preset_load(0, 2);
+    preset_load(1, 1);
+    settings_load();
+    play_mt = 2;
+}
 
 /* --------------------------------------------------------------------- UI --- */
 static struct {
@@ -112,11 +390,20 @@ static struct {
     uint32_t msg_until;
     uint32_t keys, btn;                  /* held at the last input */
     uint8_t vel[NKEYS], prs[NKEYS];      /* each key's last velocity, and its pressure while held */
-    int32_t last_key;                    /* the key pressed last: its numbers in the header */
-    uint8_t looking;                     /* Bluetooth MIDI devices: REC pressed, the scan's list up (lib/btdev) */
-    uint32_t rec_t;                      /* REC went down (0: not held, or its hold already acted) */
+    int32_t last_key;                    /* the key pressed last */
     int32_t turns[NE];                   /* detents since boot, per encoder */
-    uint32_t turned_at[NE];              /* when each was last turned: it shows lit for a moment */
+    uint32_t turned_at[NE];
+    uint8_t scr, page;                   /* the screen and its page */
+    uint8_t mode;                        /* 0 PLAY (the keys play), 1 STEP (the keys edit steps) */
+    uint8_t trk;                         /* the selected track, 0..7 */
+    uint8_t mtrk;                        /* the melodic track shown on the sound pages, 0..2 */
+    uint8_t pat;                         /* the pattern, 0..15 */
+    uint8_t playing, rec;
+    uint8_t play_dn, play_g;             /* PLAY held; a gesture (PLAY + REC) used it */
+    int8_t held;                         /* the step key held, -1 none */
+    uint8_t held_edit;                   /* a knob turned while it was held */
+    uint8_t clip_full;
+    uint32_t play_t0, anim_t;
     uint8_t redraw;
 } ui;
 
@@ -144,6 +431,33 @@ static void int_text(int32_t v, char *b)     /* signed, no padding */
     *b = 0;
 }
 
+static void sint_text(int32_t v, char *b)    /* with a plus sign */
+{
+    if (v >= 0)
+        *b++ = '+';
+    int_text(v, b);
+}
+
+static void note_name(int32_t note, char *b)
+{
+    char o[12];
+    b[0] = 0;
+    text_cat(b, ROOT_NAME[note % 12]);
+    int_text(note / 12 - 1, o);
+    text_cat(b, o);
+}
+
+static int same_text(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+static int is_melodic(int32_t t) { return t >= 4 && t <= 6; }
+
 void app_say(const char *a, const char *b)
 {
     uint32_t i;
@@ -167,54 +481,106 @@ void app_say(const char *a, const char *b)
     }
 }
 
-static void octave_text(char *t)
+/* the pages of the current screen, and a parameter's place and words */
+static const page_t *pages_of(int32_t scr)
 {
-    t[0] = set.octave < 0 ? '-' : '+';
-    t[1] = (char)('0' + (set.octave < 0 ? -set.octave : set.octave));
-    t[2] = 0;
+    switch (scr) {
+    case SC_SOUND:
+        return SOUND_PG;
+    case SC_FX:
+        return FX_PG;
+    case SC_GLO:
+        return GLO_PG;
+    case SC_SCALE:
+        return SCALE_PG;
+    default:
+        return 0;
+    }
+}
+static uint8_t *par_ptr(int32_t scr, int32_t pg, int32_t i)
+{
+    switch (scr) {
+    case SC_SOUND:
+        return &snd[ui.mtrk][pg * 4 + i];
+    case SC_FX:
+        return pg == 0 ? &snd[ui.mtrk][12 + i] : &g[G_FX0 + i];
+    case SC_GLO:
+        return pg == 0 ? &g[i] : &g[G_TDRIFT + i];
+    case SC_SCALE:
+        return &g[G_ROOT + i];
+    default:
+        return 0;
+    }
+}
+static void par_text(const par_t *p, uint32_t v, char *b)
+{
+    if (p->words)
+        text_cat(b, p->words[v - p->lo]);
+    else {
+        char n[12];
+        int_text((int32_t)v, n);
+        text_cat(b, n);
+    }
+}
+
+/* the home screen's four knobs */
+static const struct {
+    const char *name;
+    uint8_t idx, hi;
+} HOME_K[4] = {{"AGE", G_AGE, 100}, {"SWING", G_SWING, 75}, {"ECHO", G_ECHO, 100}, {"REVERB", G_REVERB, 100}};
+
+static void screen_text(char *t)             /* the whole screen in words, for a screen reader */
+{
+    char v[24];
+    uint32_t i;
+    t[0] = 0;
+    text_cat(t, APP_NAME ". ");
+    text_cat(t, SCR_NAME[ui.scr]);
+    text_cat(t, ". ");
+    if (ui.mode)
+        text_cat(t, "STEP MODE. ");
+    text_cat(t, "TRACK ");
+    text_cat(t, TRK_NAME[ui.trk]);
+    text_cat(t, ". ");
+    if (ui.scr == SC_HOME) {
+        for (i = 0; i < 4u; i++) {
+            text_cat(t, HOME_K[i].name);
+            text_cat(t, " ");
+            int_text(g[HOME_K[i].idx], v);
+            text_cat(t, v);
+            text_cat(t, ". ");
+        }
+    } else if (pages_of(ui.scr)) {
+        const page_t *pg = &pages_of(ui.scr)[ui.page];
+        text_cat(t, pg->name);
+        text_cat(t, ". ");
+        if (!pg->n)
+            text_cat(t, "SOON. ");
+        for (i = 0; i < pg->n; i++) {
+            v[0] = 0;
+            par_text(&pg->p[i], *par_ptr(ui.scr, ui.page, (int32_t)i), v);
+            text_cat(t, pg->p[i].name);
+            text_cat(t, " ");
+            text_cat(t, v);
+            text_cat(t, pg->p[i].live ? ". " : " SOON. ");
+        }
+    } else if (ui.scr != SC_STEP) {
+        text_cat(t, "SOON");
+    }
 }
 
 /* a screen reader that has just started listening (or asks) hears the whole screen */
 static void speak(void)
 {
-    char t[96], o[4];
+    char t[200];
     if (ann_on() && ann_where()) {
-        octave_text(o);
-        t[0] = 0;
-        text_cat(t, APP_NAME ". OCTAVE ");
-        text_cat(t, o);
-        text_cat(t, ". WAVE ");
-        text_cat(t, WAVE_NAME[set.wave]);
-        if (midi_count) {                    /* the last MIDI message in, as the screen shows it */
-            static const char *const PORT[NPORTS] = {"USB", "BLE", "TRS"};
-            static const char HEX[] = "0123456789ABCDEF";
-            uint32_t m = midi_last, b;
-            char h[10];
-            for (b = 0; b < 3u; b++) {
-                uint32_t v = (m >> (8u + 8u * b)) & 0xFFu;
-                h[3 * b] = HEX[v >> 4];
-                h[3 * b + 1] = HEX[v & 15u];
-                h[3 * b + 2] = b < 2u ? ' ' : 0;
-            }
-            text_cat(t, ". MIDI IN ");
-            text_cat(t, midi_last_port < NPORTS ? PORT[midi_last_port] : "");
-            text_cat(t, " ");
-            text_cat(t, h);
-        }
+        screen_text(t);
         ann_say(t, 0, ANN_NOW);
     }
     ann_tick(plat_ms());
 }
 
-static void note_name(int32_t note, char *b)
-{
-    static const char *const N[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    char o[12];
-    b[0] = 0;
-    text_cat(b, N[note % 12]);
-    int_text(note / 12 - 1, o);
-    text_cat(b, o);
-}
+static void octave_text(char *t) { sint_text(set.octave, t); }
 
 static void octave_step(int32_t d)
 {
@@ -222,45 +588,268 @@ static void octave_step(int32_t d)
     char t[4];
     if (o == set.octave)
         return;
-    voice_note = -1;                         /* a key held across the change would not find its note off */
+    all_notes_off();                         /* a key held across the change would not find its note off */
     set.octave = (int8_t)o;
     set_dirty = 1;
     octave_text(t);
     app_say("OCTAVE", t);
 }
 
-int template_ble_off(void) { return set.ble_off; }
+int template_ble_off(void) { return 0; }
 
-/* REC held a second: Bluetooth off or on (kept with the settings, so it stays so at the next power-on) */
-static void ble_toggle(void)
+/* ------------------------------------------------------------- editing --- */
+static void goto_screen(int32_t scr, int32_t pg)
 {
-    set.ble_off = (uint8_t)!set.ble_off;
-    set_dirty = 1;
-    plat_ble_enable(!set.ble_off);
-    app_say("BLUETOOTH", set.ble_off ? "OFF" : "ON");
-}
-
-/* REC: a Bluetooth MIDI device (FM1B_BLE_CENTRAL, lib/btdev): look for devices, then connect to the one ALGORITHM
- * picks, then let it go */
-static void ble_device_say(void)
-{
-    char name[21];
-    if (btdev_found(btdev_pick(), name, 0))
-        app_say("DEVICE", name);
+    ui.scr = (uint8_t)scr;
+    ui.page = (uint8_t)pg;
+    ui.redraw = 1;
+    if (pages_of(scr))
+        app_say(SCR_NAME[scr], pages_of(scr)[pg].name);
     else
-        app_say("BLE", "SCANNING");
+        app_say(SCR_NAME[scr], "");
 }
-static void ble_device_button(void)
+
+static void select_track(int32_t t)
 {
-    int ev;
-    if (!btdev_busy() && !ui.looking) {
-        ui.looking = 1;
-        app_say("BLE", "SCANNING");
+    ui.trk = (uint8_t)t;
+    if (is_melodic(t)) {
+        ui.mtrk = (uint8_t)(t - 4);
+        play_mt = ui.mtrk;
+        all_notes_off();
+    }
+    ui.redraw = 1;
+    app_say("TRACK", TRK_NAME[t]);
+}
+
+static void set_mode(int32_t m)
+{
+    ui.mode = (uint8_t)m;
+    ui.held = -1;
+    all_notes_off();
+    if (m) {
+        ui.scr = SC_STEP;
+        ui.page = 0;
+    } else if (ui.scr == SC_STEP) {
+        ui.scr = SC_HOME;
+    }
+    ui.redraw = 1;
+    app_say("MODE", m ? "STEP" : "PLAY");
+}
+
+static void param_turn(const par_t *p, uint8_t *v, int32_t e)
+{
+    char t[24] = "";
+    int32_t stp = p->hi == 127 ? 2 : 1;
+    *v = (uint8_t)clamp((int32_t)*v + e * stp, p->lo, p->hi);
+    par_text(p, *v, t);
+    if (!p->live)
+        text_cat(t, " SOON");
+    app_say(p->name, t);
+}
+
+static void step_turn(int32_t knob, int32_t e)   /* the held step, by K1..K4 */
+{
+    step_t *st = &pat[ui.pat][ui.trk][ui.held];
+    char t[24];
+    st->on = 1;
+    ui.held_edit = 1;
+    if (knob == 0) {
+        if (is_melodic(ui.trk) || ui.trk == 7) {
+            st->note = (uint8_t)clamp((int32_t)st->note + e, 24, 108);
+            note_name(st->note, t);
+            app_say("NOTE", t);
+        } else {
+            st->note = (uint8_t)clamp((int32_t)st->note + e, 0, 3);
+            int_text(st->note + 1, t);
+            app_say("SOUND", t);
+        }
+    } else if (knob == 1) {
+        st->vel = (uint8_t)clamp((int32_t)st->vel + e * 2, 1, 127);
+        int_text(st->vel, t);
+        app_say("VELOCITY", t);
+    } else if (knob == 2) {
+        st->prob = (uint8_t)clamp((int32_t)st->prob + e * 5, 0, 100);
+        int_text(st->prob, t);
+        text_cat(t, "%");
+        app_say("PROBABILITY", t);
+    } else {
+        st->micro = (int8_t)clamp((int32_t)st->micro + e * 2, -50, 50);
+        sint_text(st->micro, t);
+        text_cat(t, "%");
+        app_say("TIMING", t);
+    }
+}
+
+static void knob_turn(int32_t knob, int32_t e)   /* K1..K4 */
+{
+    if (ui.mode && ui.held >= 0 && ui.scr == SC_STEP) {
+        step_turn(knob, e);
         return;
     }
-    ev = btdev_save();
-    ui.looking = 0;
-    app_say(ev == BTDEV_CONNECTING ? btdev_word(ev) : "BLE", ev == BTDEV_CONNECTING ? btdev_name() : btdev_word(ev));
+    if (ui.scr == SC_HOME) {
+        uint8_t *v = &g[HOME_K[knob].idx];
+        char t[8];
+        *v = (uint8_t)clamp((int32_t)*v + e, HOME_K[knob].idx == G_SWING ? 50 : 0, HOME_K[knob].hi);
+        int_text(*v, t);
+        app_say(HOME_K[knob].name, t);
+    } else if (pages_of(ui.scr) && knob < pages_of(ui.scr)[ui.page].n) {
+        param_turn(&pages_of(ui.scr)[ui.page].p[knob], par_ptr(ui.scr, ui.page, knob), e);
+    } else {
+        app_say(ui.scr == SC_STEP ? "HOLD A STEP" : "SOON", "");
+    }
+}
+
+static int32_t step_of_key(uint32_t k)       /* the white key's step 0..15, or -1 */
+{
+    static const uint8_t WK[16] = PLAT_WHITE_KEYS;
+    uint32_t i;
+    for (i = 0; i < 16u; i++)
+        if (WK[i] == k)
+            return (int32_t)i;
+    return -1;
+}
+static int32_t black_of_key(uint32_t k)      /* the black key's number 0..10, or -1 */
+{
+    static const uint8_t BK[11] = PLAT_BLACK_KEYS;
+    uint32_t i;
+    for (i = 0; i < 11u; i++)
+        if (BK[i] == k)
+            return (int32_t)i;
+    return -1;
+}
+
+static void step_key_down(uint32_t k)
+{
+    int32_t s = step_of_key(k), b = black_of_key(k);
+    if (s >= 0) {
+        step_t *st = &pat[ui.pat][ui.trk][s];
+        st->on = (uint8_t)!st->on;
+        ui.held = (int8_t)s;
+        ui.held_edit = 0;
+        ui.redraw = 1;
+    } else if (b >= 0 && b < 8) {
+        select_track(b);
+    } else if (b == 8) {
+        uint32_t i;
+        for (i = 0; i < NSTEP; i++)
+            clip[i] = pat[ui.pat][ui.trk][i];
+        ui.clip_full = 1;
+        app_say("COPY", TRK_NAME[ui.trk]);
+    } else if (b == 9) {
+        if (ui.clip_full) {
+            uint32_t i;
+            for (i = 0; i < NSTEP; i++)
+                pat[ui.pat][ui.trk][i] = clip[i];
+            app_say("PASTE", TRK_NAME[ui.trk]);
+        } else {
+            app_say("PASTE", "NOTHING COPIED");
+        }
+    } else if (b == 10) {
+        uint32_t i;
+        for (i = 0; i < NSTEP; i++)
+            pat[ui.pat][ui.trk][i].on = 0;
+        app_say("CLEAR", TRK_NAME[ui.trk]);
+    }
+    ui.redraw = 1;
+}
+
+static void button_down(uint32_t k, uint32_t btn)
+{
+    if (k == B_OCTDN || k == B_OCTUP) {
+        if ((btn >> B_OCTDN & 1u) && (btn >> B_OCTUP & 1u))
+            return;                          /* both: fm1-base's own gestures */
+        octave_step(k == B_OCTDN ? -1 : 1);
+    } else if (k == B_HOME) {
+        goto_screen(ui.scr == SC_HOME ? SC_SONG : SC_HOME, 0);   /* HOME twice: the song */
+    } else if (k == B_EDIT) {
+        goto_screen(SC_SOUND, 0);
+    } else if (k == B_ENV) {
+        goto_screen(SC_SOUND, 1);
+    } else if (k == B_LFO) {
+        goto_screen(SC_SOUND, 2);
+    } else if (k == B_FX) {
+        goto_screen(SC_FX, 0);
+    } else if (k == B_GLO) {
+        goto_screen(SC_GLO, 0);
+    } else if (k == B_SEL) {
+        goto_screen(SC_SCALE, 0);
+    } else if (k == B_ARP) {
+        goto_screen(SC_ARP, 0);
+        app_say("ARP", "SOON");
+    } else if (k == B_SEQ) {
+        set_mode(!ui.mode);
+    } else if (k == B_PLAY) {
+        ui.play_dn = 1;
+        ui.play_g = (uint8_t)((btn >> B_REC) & 1u);
+        if (ui.play_g)
+            app_say("TAPE STOP", "SOON");
+    } else if (k == B_REC) {
+        if (ui.play_dn) {
+            ui.play_g = 1;
+            app_say("TAPE STOP", "SOON");
+        } else {
+            ui.rec = (uint8_t)!ui.rec;
+            app_say("REC", ui.rec ? "ARMED" : "OFF");
+        }
+    } else if (k == B_SAVE) {
+        ui.scr = SC_SAVE;
+        ui.page = 0;
+        if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
+            set_dirty = 0;
+            app_say("SAVED", "");
+        } else {
+            app_say("SAVE", "FAILED");
+        }
+    }
+}
+
+static void button_up(uint32_t k)
+{
+    if (k == B_PLAY && ui.play_dn) {
+        ui.play_dn = 0;
+        if (!ui.play_g) {
+            ui.playing = (uint8_t)!ui.playing;
+            ui.play_t0 = plat_ms();
+            app_say(ui.playing ? "PLAY" : "STOP", "");
+        }
+    }
+}
+
+static void encoder_turn(uint32_t k, int32_t e)
+{
+    if (k == EN_SELECT) {
+        if (ui.scr == SC_HOME) {             /* HOME has no pages: SELECT picks the track */
+            select_track((ui.trk + (e > 0 ? 1 : NTRK - 1)) % NTRK);
+        } else if (SCR_PAGES[ui.scr] > 1) {
+            int32_t n = SCR_PAGES[ui.scr];
+            ui.page = (uint8_t)((ui.page + (e > 0 ? 1 : n - 1)) % n);
+            ui.redraw = 1;
+            app_say(SCR_NAME[ui.scr], pages_of(ui.scr)[ui.page].name);
+        } else {
+            app_say("SELECT", ui.scr == SC_STEP ? "BLACK KEYS" : "SOON");
+        }
+    } else if (k == EN_ALGO) {
+        app_say("ENGINE", "FM SOON");
+    } else if (k == EN_PRESET) {
+        char t[8];
+        if (ui.scr == SC_HOME) {
+            ui.pat = (uint8_t)clamp((int32_t)ui.pat + e, 0, NPAT - 1);
+            int_text(ui.pat + 1, t);
+            app_say("PATTERN", t);
+        } else if (is_melodic(ui.trk)) {
+            int32_t p = clamp((int32_t)pre[ui.mtrk] + e, 0, NPRESET - 1);
+            preset_load(ui.mtrk, p);
+            if (ui.mtrk == 2) {              /* MELODY's preset is what SAVE keeps for now */
+                set.wave = (uint8_t)p;
+                set_dirty = 1;
+            }
+            app_say("PRESET", PRESET[p].name);
+        } else {
+            app_say("KIT", "SOON");
+        }
+    } else {
+        knob_turn((int32_t)k - EN_K1, e);
+    }
 }
 
 static void input(void)
@@ -277,193 +866,405 @@ static void input(void)
             ui.vel[k] = (uint8_t)v;
             ui.prs[k] = 0;
             ui.last_key = (int32_t)k;
-            note_on(note, v);
-            plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)note << 16 | v << 24, TO_USB | TO_BLE);   /* BLE: if built with it */
+            if (ui.mode) {
+                step_key_down(k);
+            } else {
+                note_on(note, v);
+                plat_midi_send(0x09u | 0x90u << 8 | (uint32_t)note << 16 | v << 24, TO_USB);
+            }
         } else if (!(keys & bit) && (ui.keys & bit)) {
             ui.prs[k] = 0;
-            note_off(note);
-            plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)note << 16, TO_USB | TO_BLE);
+            if (ui.mode) {
+                if (ui.held >= 0 && step_of_key(k) == ui.held) {
+                    ui.held = -1;
+                    ui.redraw = 1;
+                }
+            } else {
+                note_off(note);
+                plat_midi_send(0x08u | 0x80u << 8 | (uint32_t)note << 16, TO_USB);
+            }
         } else if ((keys & bit) && touch_pressure(k) != ui.prs[k]) {   /* pressure: poly aftertouch */
             ui.prs[k] = touch_pressure(k);
             ui.redraw = 1;
-            plat_midi_send(0x0Au | 0xA0u << 8 | (uint32_t)note << 16 | (uint32_t)ui.prs[k] << 24, TO_USB | TO_BLE);
+            if (!ui.mode)
+                plat_midi_send(0x0Au | 0xA0u << 8 | (uint32_t)note << 16 | (uint32_t)ui.prs[k] << 24, TO_USB);
         }
     }
-    for (k = 0; k < NB; k++) {               /* a button pressed: its name, and what it does here */
+    for (k = 0; k < NB; k++) {
         uint32_t bit = 1u << k;
-        if (!(btn & bit) || (ui.btn & bit))
-            continue;
-        if (k == B_OCTDN)
-            octave_step(-1);
-        else if (k == B_OCTUP)
-            octave_step(1);
-        else if (k == B_REC && FM1B_BLE)
-            ui.rec_t = plat_ms();                /* a press: on release (a hold switches Bluetooth) */
-        else if (k == B_SAVE) {
-            if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
-                set_dirty = 0;
-                app_say("SAVED", "");
-            } else {
-                app_say("SAVE", "FAILED");
-            }
-        } else {
-            app_say("BUTTON", BTN_NAME[k]);
-        }
+        if ((btn & bit) && !(ui.btn & bit))
+            button_down(k, btn);
+        else if (!(btn & bit) && (ui.btn & bit))
+            button_up(k);
     }
-    if (FM1B_BLE && ui.rec_t) {             /* REC: held a second, Bluetooth on / off; a press, a device */
-        if (btn >> B_REC & 1u) {
-            if (plat_ms() - ui.rec_t >= 1000u) {
-                ui.rec_t = 0;
-                ble_toggle();
-            }
-        } else {
-            ui.rec_t = 0;
-            if (FM1B_BLE_CENTRAL && !set.ble_off)
-                ble_device_button();
-            else
-                app_say("BUTTON", "REC");
-        }
-    }
-    for (k = 0; k < NE; k++) {               /* an encoder turned: its count; PRESET also changes the wave */
-        char t[12];
+    for (k = 0; k < NE; k++) {               /* an encoder turned */
         if ((e = plat_enc((int)k)) == 0)
             continue;
         ui.turns[k] += e;
         ui.turned_at[k] = plat_ms();
         ui.redraw = 1;
-        if (k == EN_ALGO && FM1B_BLE_CENTRAL && ui.looking) {
-            btdev_choose(btdev_pick() + e);
-            ble_device_say();
-        } else if (k == EN_PRESET) {
-            set.wave ^= 1u;
-            set_dirty = 1;
-            app_say("WAVE", WAVE_NAME[set.wave]);
-        } else {
-            int_text(ui.turns[k], t);
-            app_say(ENC_NAME[k], t);
-        }
+        encoder_turn(k, e);
     }
     if (keys != ui.keys || btn != ui.btn)
         ui.redraw = 1;
     ui.keys = keys;
     ui.btn = btn;
-    plat_glow(1);                            /* the unlit buttons glow, readable in the dark */
-    plat_leds(btn | (set_dirty ? 1u << B_SAVE : 0u), keys);
+    {   /* the lights: the screen's button, the mode, the transport; in STEP mode the keys of the steps that are on */
+        static const uint8_t SCR_BTN[NSC] = {B_HOME, B_SEQ, B_EDIT, B_FX, B_GLO, B_HOME, B_SAVE, B_SEL, B_ARP};
+        uint32_t lit = btn | 1u << SCR_BTN[ui.scr], kl = keys;
+        static const uint8_t WK[16] = PLAT_WHITE_KEYS, BK[11] = PLAT_BLACK_KEYS;
+        if (ui.mode)
+            lit |= 1u << B_SEQ;
+        if (ui.rec)
+            lit |= 1u << B_REC;
+        if (set_dirty)
+            lit |= 1u << B_SAVE;
+        if (ui.playing)
+            lit |= LED_PLAY_GREEN;
+        if (ui.mode) {
+            for (k = 0; k < NSTEP; k++)
+                if (pat[ui.pat][ui.trk][k].on)
+                    kl |= 1u << WK[k];
+            kl |= 1u << BK[ui.trk];
+        }
+        plat_glow(1);                        /* the unlit buttons glow, readable in the dark */
+        plat_leds(lit, kl);
+    }
 }
 
 void app_input_only(void) { input(); }
 
-static void cell(int32_t x, int32_t y, int32_t w, const char *s, int on)   /* a labelled box, lit when on */
+/* ---------------------------------------------------------------- drawing --- */
+static uint16_t mix565(uint16_t a, uint16_t b, int32_t pb)   /* a towards b, pb percent */
 {
-    cv_rect(x, y, w, 18, on ? C_HI : C_LINE);
-    cv_text(x + (w - text_w(&FONT_XS, s)) / 2, y + 2, &FONT_XS, s, on ? C_BLACK : C_GRAY);
+    int32_t ra = a >> 11, ga = (a >> 5) & 63, ba = a & 31, rb = b >> 11, gb = (b >> 5) & 63, bb = b & 31;
+    return (uint16_t)((((ra * (100 - pb) + rb * pb) / 100) << 11) | (((ga * (100 - pb) + gb * pb) / 100) << 5) |
+                      ((ba * (100 - pb) + bb * pb) / 100));
 }
 
-static void key_cell(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t k, uint16_t off)
+static void text_r(int32_t rx, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
 {
-    int32_t v, p;
-    cv_rect(x, y, w, h, off);
-    if (!(ui.keys >> k & 1u))
+    cv_text(rx - text_w(f, s), y, f, s, c);
+}
+static void text_c(int32_t cx, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
+{
+    cv_text(cx - text_w(f, s) / 2, y, f, s, c);
+}
+static void frame(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
+{
+    cv_rect(x, y, w, 1, c);
+    cv_rect(x, y + h - 1, w, 1, c);
+    cv_rect(x, y, 1, h, c);
+    cv_rect(x + w - 1, y, 1, h, c);
+}
+
+static int32_t playhead(void)                /* the 16th note under the (silent) playhead, -1 when stopped */
+{
+    uint32_t d;
+    if (!ui.playing)
+        return -1;
+    d = (plat_ms() - ui.play_t0) * (uint32_t)g[G_TEMPO] * 4u / 60000u;
+    return (int32_t)(d % NSTEP);
+}
+
+static void head(uint32_t now)
+{
+    cv_rect(0, 0, 240, 28, C_PANEL);
+    cv_rect(0, 28, 240, 1, C_RULE);
+    if (now < ui.msg_until) {
+        int32_t x = cv_text(8, 4, &FONT_B, ui.msg[0], C_TEXT);
+        cv_text(x + 8, 4, &FONT_B, ui.msg[1], C_MUSTARD);
         return;
-    v = (ui.vel[k] * h + 126) / 127;
-    p = (ui.prs[k] * h + 126) / 127;
-    cv_rect(x, y + h - v, w, v, C_HI);
-    if (p)
-        cv_rect(x + 2, y + h - p, w - 4, p, C_WHITE);
+    }
+    cv_text(8, 4, &FONT_B, APP_NAME, C_MUSTARD);
+    text_r(232, 3, &FONT_XS, ui.mode ? "STEP MODE" : "PLAY MODE", ui.mode ? C_ORANGE : C_TEAL);
+    text_r(232, 15, &FONT_XS, ui.playing ? "RUNNING" : "STOPPED", ui.playing ? C_TEAL : C_MUTE);
+    if (ui.rec)
+        cv_text(112, 8, &FONT_XS, "REC", C_ORANGE);
+}
+
+static void foot_label(int32_t i, const char *name, const char *val, uint16_t vc2)
+{
+    int32_t x = 4 + i * 58;
+    cv_rect(x, 190, 56, 46, C_PANEL);
+    text_c(x + 28, 194, &FONT_XS, name, C_MUTE);
+    text_c(x + 28, 210, &FONT_B, val, vc2);
+}
+
+static void draw_dial(int32_t cx, int32_t cy, int32_t r, uint32_t now)
+{
+    int32_t i, n = (int32_t)g[G_AGE] * 24 / 100;
+    float t = (float)now / 1000.0f, v = (float)g[G_AGE] / 100.0f;
+    float wob = (0.018f * fm_sinf(t * 1.7f) + 0.010f * fm_sinf(t * 4.3f + 1.0f)) * (0.3f + v);
+    float a = 0.75f * 3.14159265f + (v + wob) * 1.5f * 3.14159265f;
+    for (i = 0; i <= 24; i++) {              /* the ring: lit up to AGE */
+        float b = 0.75f * 3.14159265f + (float)i / 24.0f * 1.5f * 3.14159265f;
+        int32_t x = cx + (int32_t)(fm_cosf(b) * (float)r), y = cy + (int32_t)(fm_sinf(b) * (float)r);
+        cv_rect(x - 1, y - 1, 3, 3, i <= n ? mix565(C_MUSTARD, C_ORANGE, i * 100 / 24) : C_RULE);
+    }
+    cv_line(cx, cy, cx + (int32_t)(fm_cosf(a) * (float)(r - 5)), cy + (int32_t)(fm_sinf(a) * (float)(r - 5)), C_TEXT);
+    cv_rect(cx - 2, cy - 2, 5, 5, C_TEXT);
+}
+
+static void draw_home(uint32_t now)
+{
+    char t[24], u[12];
+    uint32_t i, s;
+    int32_t ph = playhead();
+    static const char *const AGEWORD[4] = {"CLEAN RECORDING", "WORN IN", "A TIRED PROJECTOR", "FOUND IN A LOFT"};
+    int_text(g[G_TEMPO], t);
+    text_cat(t, " BPM");
+    cv_text(8, 33, &FONT_XS, t, C_TEXT);
+    int_text(ui.pat + 1, u);
+    t[0] = 0;
+    text_cat(t, "PATTERN ");
+    text_cat(t, u);
+    text_c(120, 33, &FONT_XS, t, C_TEXT);
+    text_r(232, 33, &FONT_XS, "SONG --", C_MUTE);
+    for (i = 0; i < NTRK; i++) {             /* the lanes */
+        int32_t y = 47 + (int32_t)i * 11;
+        cv_text(8, y - 1, &FONT_XS, TRK_SHORT[i], i == ui.trk ? C_TEXT : C_MUTE);
+        if (i == ui.trk)
+            cv_rect(2, y + 1, 3, 6, TRK_COL[i]);
+        for (s = 0; s < NSTEP; s++) {
+            const step_t *st = &pat[ui.pat][i][s];
+            uint16_t c = st->on ? mix565(C_BG, TRK_COL[i], 45 + st->prob * 55 / 100) : C_RULE;
+            if ((int32_t)s == ph)
+                c = st->on ? C_TEXT : C_MUTE;
+            cv_rect(46 + (int32_t)s * 12, y, 10, 8, c);
+        }
+    }
+    draw_dial(34, 158, 22, now);
+    cv_text(68, 140, &FONT_XS, "AGE", C_MUTE);
+    int_text(g[G_AGE], t);
+    cv_text(68, 152, &FONT_B, t, C_MUSTARD);
+    cv_text(68, 172, &FONT_XS, AGEWORD[g[G_AGE] / 26 > 3 ? 3 : g[G_AGE] / 26], C_TEXT);
+    t[0] = 0;
+    text_cat(t, "TRACK ");
+    text_cat(t, TRK_NAME[ui.trk]);
+    text_r(232, 140, &FONT_XS, t, TRK_COL[ui.trk]);
+    for (i = 0; i < 4u; i++) {
+        int_text(g[HOME_K[i].idx], t);
+        foot_label((int32_t)i, HOME_K[i].name, t, C_MUSTARD);
+    }
+}
+
+static void draw_step(void)
+{
+    char t[24];
+    uint32_t i;
+    int32_t ph = playhead();
+    uint16_t col = TRK_COL[ui.trk];
+    t[0] = 0;
+    text_cat(t, TRK_NAME[ui.trk]);
+    cv_text(8, 33, &FONT_S, t, col);
+    {
+        char n[12];
+        int_text(ui.pat + 1, n);
+        t[0] = 0;
+        text_cat(t, "PATTERN ");
+        text_cat(t, n);
+        text_r(232, 33, &FONT_XS, t, C_TEXT);
+    }
+    for (i = 0; i < NSTEP; i++) {
+        const step_t *st = &pat[ui.pat][ui.trk][i];
+        int32_t x = 8 + (int32_t)(i % 8u) * 28, y = 54 + (int32_t)(i / 8u) * 40;
+        uint16_t c = st->on ? mix565(C_BG, col, 40 + st->prob * 60 / 100) : C_RULE;
+        cv_rect(x, y, 26, 34, c);
+        if (st->on) {
+            if (is_melodic(ui.trk) || ui.trk == 7)
+                note_name(st->note, t);
+            else
+                int_text(st->note + 1, t);
+            text_c(x + 13, y + 4, &FONT_XS, t, C_BG);
+        }
+        int_text((int32_t)i + 1, t);
+        cv_text(x + 3, y + 22, &FONT_XS, t, st->on ? C_BG : C_MUTE);
+        if ((int32_t)i == ui.held)
+            frame(x - 1, y - 1, 28, 36, C_TEXT);
+        if ((int32_t)i == ph)
+            cv_rect(x, y + 36, 26, 2, C_TEXT);
+    }
+    if (ui.held >= 0) {                      /* the held step's values */
+        const step_t *st = &pat[ui.pat][ui.trk][ui.held];
+        static const char *const LBL_M[4] = {"NOTE", "VELOCITY", "PROBABILITY", "TIMING"};
+        static const char *const LBL_D[4] = {"SOUND", "VELOCITY", "PROBABILITY", "TIMING"};
+        for (i = 0; i < 4u; i++) {
+            int32_t x = 4 + (int32_t)i * 58;
+            const char *l = (is_melodic(ui.trk) || ui.trk == 7) ? LBL_M[i] : LBL_D[i];
+            if (i == 0) {
+                if (is_melodic(ui.trk) || ui.trk == 7)
+                    note_name(st->note, t);
+                else
+                    int_text(st->note + 1, t);
+            } else if (i == 1)
+                int_text(st->vel, t);
+            else if (i == 2) {
+                int_text(st->prob, t);
+                text_cat(t, "%");
+            } else {
+                sint_text(st->micro, t);
+                text_cat(t, "%");
+            }
+            cv_rect(x, 134, 56, 40, C_PANEL);
+            text_c(x + 28, 138, &FONT_XS, l, C_MUTE);
+            text_c(x + 28, 154, &FONT_B, t, C_MUSTARD);
+        }
+    } else {
+        text_c(120, 136, &FONT_XS, "HOLD A STEP KEY AND TURN K1 TO K4", C_MUTE);
+        text_c(120, 150, &FONT_XS, "THE STEPS ARE SILENT UNTIL MILESTONE 2", C_RULE);
+    }
+    for (i = 0; i < NTRK; i++) {             /* the tracks: the black keys 1 to 8 */
+        int32_t x = 4 + (int32_t)i * 29;
+        cv_rect(x, 182, 27, 14, i == ui.trk ? TRK_COL[i] : C_PANEL);
+        text_c(x + 13, 184, &FONT_XS, TRK_SHORT[i], i == ui.trk ? C_BG : C_MUTE);
+    }
+    text_c(120, 202, &FONT_XS, "BLACK KEYS 1 TO 8: TRACK", C_MUTE);
+    text_c(120, 216, &FONT_XS, "9 COPY    10 PASTE    11 CLEAR", C_MUTE);
+}
+
+static void draw_params(void)
+{
+    const page_t *pg = &pages_of(ui.scr)[ui.page];
+    char t[48];
+    uint32_t i, np = SCR_PAGES[ui.scr];
+    t[0] = 0;
+    text_cat(t, SCR_NAME[ui.scr]);
+    if (!same_text(SCR_NAME[ui.scr], pg->name)) {
+        text_cat(t, " ");
+        text_cat(t, pg->name);
+    }
+    cv_text(8, 32, &FONT_S, t, C_TEXT);
+    if (ui.scr == SC_SOUND || (ui.scr == SC_FX && ui.page == 0)) {
+        t[0] = 0;
+        text_cat(t, TRK_NAME[ui.mtrk + 4]);
+        text_cat(t, " ");
+        text_cat(t, PRESET[pre[ui.mtrk]].name);
+        text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
+    }
+    if (!pg->n) {                            /* a page that is only SOON */
+        text_c(120, 84, &FONT_L, "SOON", C_MUSTARD);
+        text_c(120, 122, &FONT_XS, "THE RENDER LOAD, MEASURED, ARRIVES WITH", C_MUTE);
+        text_c(120, 134, &FONT_XS, "MILESTONE 3 (THE SECOND CORE)", C_MUTE);
+    }
+    for (i = 0; i < pg->n; i++) {
+        const par_t *p = &pg->p[i];
+        uint32_t v = *par_ptr(ui.scr, ui.page, (int32_t)i);
+        int32_t y = 54 + (int32_t)i * 32, w;
+        t[0] = 0;
+        par_text(p, v, t);
+        int32_t x = cv_text(10, y, &FONT_XS, p->name, C_MUTE);
+        if (!p->live)
+            cv_text(x + 8, y, &FONT_XS, "SOON", C_ORANGE);
+        text_r(230, y - 4, &FONT_B, t, p->live ? C_MUSTARD : C_MUTE);
+        if (!p->words) {                     /* a bar for a number, none for a choice of words */
+            cv_rect(10, y + 16, 220, 5, C_PANEL);
+            w = (int32_t)(v - p->lo) * 220 / (int32_t)(p->hi - p->lo);
+            cv_rect(10, y + 16, w, 5, p->live ? C_TEAL : C_RULE);
+        }
+    }
+    for (i = 0; i < np; i++) {               /* the page tabs: SELECT */
+        int32_t x = 8 + (int32_t)i * 62;
+        cv_rect(x, 196, 58, 14, i == ui.page ? C_MUSTARD : C_PANEL);
+        text_c(x + 29, 198, &FONT_XS, pages_of(ui.scr)[i].name, i == ui.page ? C_BG : C_MUTE);
+    }
+    if (np > 1)
+        text_c(120, 218, &FONT_XS, "SELECT: PAGE    K1 TO K4: VALUES", C_MUTE);
+    else
+        text_c(120, 218, &FONT_XS, "K1 TO K4: VALUES", C_MUTE);
+}
+
+static void draw_soon(void)
+{
+    char t[40];
+    uint32_t i;
+    cv_text(8, 32, &FONT_S, SCR_NAME[ui.scr], C_TEXT);
+    text_c(120, 70, &FONT_L, "SOON", C_MUSTARD);
+    if (ui.scr == SC_SONG) {
+        text_c(120, 112, &FONT_XS, "THE SONG: A CHAIN OF PATTERNS WITH REPEATS", C_MUTE);
+        text_c(120, 126, &FONT_XS, "ARRIVES WITH MILESTONE 8", C_MUTE);
+        for (i = 0; i < 8u; i++) {
+            cv_rect(10 + (int32_t)i * 28, 156, 26, 22, C_PANEL);
+            int_text((int32_t)i + 1, t);
+            text_c(23 + (int32_t)i * 28, 162, &FONT_XS, t, C_RULE);
+        }
+        text_c(120, 196, &FONT_XS, "HOME AGAIN: BACK TO HOME", C_MUTE);
+    } else if (ui.scr == SC_SAVE) {
+        text_c(120, 112, &FONT_XS, "PROJECT SLOTS ARRIVE WITH MILESTONE 8", C_MUTE);
+        text_c(120, 126, &FONT_XS, "FOR NOW SAVE KEEPS THE OCTAVE AND THE", C_MUTE);
+        text_c(120, 138, &FONT_XS, "MELODY PRESET", C_MUTE);
+        for (i = 0; i < 4u; i++) {
+            cv_rect(10, 156 + (int32_t)i * 18, 220, 16, C_PANEL);
+            t[0] = 0;
+            text_cat(t, "SLOT ");
+            {
+                char n[12];
+                int_text((int32_t)i + 1, n);
+                text_cat(t, n);
+            }
+            cv_text(16, 158 + (int32_t)i * 18, &FONT_XS, t, C_MUTE);
+            text_r(224, 158 + (int32_t)i * 18, &FONT_XS, "SOON", C_RULE);
+        }
+        text_c(120, 232, &FONT_XS, set_dirty ? "OCTAVE AND PRESET: NOT SAVED" : "OCTAVE AND PRESET: SAVED", set_dirty ? C_ORANGE : C_TEAL);
+    } else {
+        text_c(120, 112, &FONT_XS, "THE ARPEGGIATOR ARRIVES WITH MILESTONE 4", C_MUTE);
+    }
+}
+
+static void draw_all(uint32_t now)
+{
+    head(now);
+    switch (ui.scr) {
+    case SC_HOME:
+        draw_home(now);
+        break;
+    case SC_STEP:
+        draw_step();
+        break;
+    case SC_SOUND:
+    case SC_FX:
+    case SC_GLO:
+    case SC_SCALE:
+        draw_params();
+        break;
+    default:
+        draw_soon();
+        break;
+    }
 }
 
 static void draw(void)
 {
-    char t[24];
-    int32_t note = voice_note;
-    uint32_t i, now = plat_ms(), pct = plat_master() * 100u / 4096u;
-    static const uint8_t WK[16] = PLAT_WHITE_KEYS, BK[11] = PLAT_BLACK_KEYS;
-    /* the header: the name and the note, or a message for a moment */
-    cv_begin(240, 32, C_BLACK);
-    if (now < ui.msg_until) {
-        int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], C_WHITE);
-        cv_text(x + 8, 6, &FONT_B, ui.msg[1], C_HI);
-    } else {
-        int32_t x = cv_text(10, 6, &FONT_B, APP_NAME, C_WHITE);
-        if (FM1B_BLE)                        /* Bluetooth: grey while it waits, lit while a computer is connected */
-            x = cv_text(x + 8, 10, &FONT_XS, "BLE", plat_ble_connected() ? C_HI : C_DIM);
-        if (FM1B_BLE_CENTRAL)                /* a Bluetooth MIDI device: lit while connected */
-            cv_text(x + 6, 10, &FONT_XS, "DEV", plat_ble_device() == BLE_DEV_READY ? C_HI : C_DIM);
-        if (note >= 0) {                     /* the note, and the last key's velocity and pressure */
-            int32_t x;
-            note_name(note, t);
-            x = 230 - text_w(&FONT_B, t);
-            cv_text(x, 6, &FONT_B, t, C_HI);
-            if (ui.keys >> ui.last_key & 1u) {
-                char n[24] = "V ";
-                int_text(ui.vel[ui.last_key], t);
-                text_cat(n, t);
-                text_cat(n, "  P ");
-                int_text(ui.prs[ui.last_key], t);
-                text_cat(n, t);
-                cv_text(x - 12 - text_w(&FONT_XS, n), 10, &FONT_XS, n, C_GRAY);
-            }
-        }
+    uint32_t s, now = plat_ms();
+    for (s = 0; s < 3u; s++) {               /* three strips of 80 rows; the same drawing, clipped to each */
+        cv_begin(240, 80, C_BG);
+        cv_oy = -80 * (int32_t)s;
+        draw_all(now);
+        cv_blit(0, 80u * s);
     }
-    cv_blit(0, 0);
-    /* the buttons, 4 to a row, lit while held; the encoders and their counts, lit for a moment after a turn */
-    cv_begin(240, 144, C_BLACK);
-    for (i = 0; i < NB; i++)
-        cell(4 + (int32_t)(i % 4u) * 58, (int32_t)(i / 4u) * 21, 56, BTN_NAME[i], (ui.btn >> i) & 1u);
-    for (i = 0; i < NE; i++) {
-        int32_t x = 4 + (int32_t)(i % 4u) * 58, y = 88 + (int32_t)(i / 4u) * 28;
-        int lit = ui.turned_at[i] && now - ui.turned_at[i] < 300u;
-        cv_text(x, y, &FONT_XS, ENC_NAME[i], lit ? C_HI : C_GRAY);
-        int_text(ui.turns[i], t);
-        cv_text(x, y + 13, &FONT_XS, t, lit ? C_WHITE : C_DIM);
-    }
-    cv_blit(0, 36);
-    /* the keys, black above white: a held key fills to its velocity (amber), its pressure over that (white) */
-    cv_begin(240, 60, C_BLACK);
-    for (i = 0; i < 16u; i++)
-        key_cell(4 + (int32_t)i * 14, 14, 13, 14, WK[i], C_DIM);
-    for (i = 0; i < 11u; i++) {
-        static const uint8_t AT[11] = {0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14};   /* the white key each one follows */
-        key_cell(4 + (int32_t)AT[i] * 14 + 8, 0, 11, 12, BK[i], C_LINE);
-    }
-    octave_text(t);
-    cv_text(4, 36, &FONT_XS, "OCT", C_GRAY);
-    cv_text(30, 36, &FONT_XS, t, C_HI);
-    cv_text(64, 36, &FONT_XS, "PRESET", C_GRAY);
-    cv_text(112, 36, &FONT_XS, WAVE_NAME[set.wave], C_HI);
-    if (midi_count) {                        /* the last MIDI message in, and where from */
-        static const char *const PORT[NPORTS] = {"USB", "BLE", "TRS"};
-        static const char HEX[] = "0123456789ABCDEF";
-        uint32_t m = midi_last, b;
-        char h[12];
-        for (b = 0; b < 3u; b++) {
-            uint32_t v = (m >> (8u + 8u * b)) & 0xFFu;
-            h[3 * b] = HEX[v >> 4];
-            h[3 * b + 1] = HEX[v & 15u];
-            h[3 * b + 2] = b < 2u ? ' ' : 0;
-        }
-        cv_text(4, 48, &FONT_XS, "MIDI IN", C_GRAY);
-        cv_text(52, 48, &FONT_XS, midi_last_port < NPORTS ? PORT[midi_last_port] : "", C_HI);
-        cv_text(82, 48, &FONT_XS, h, C_WHITE);
-    }
-    cv_text(178, 36, &FONT_XS, "VOL", C_GRAY);
-    int_text((int32_t)pct, t);
-    text_cat(t, "%");
-    cv_text(204, 36, &FONT_XS, t, C_HI);
-    cv_blit(0, 180);
 }
 
 void app_ui_init(void)
 {
     touch_on(1);                             /* velocity and pressure: the keys' readings on */
-    lcd_fill(0, 0, 240, 240, C_BLACK);
+    lcd_fill(0, 0, 240, 240, C_BG);
+    {   /* a fresh start (the host's reboot keeps the memory): HOME, the MELODY track, nothing held */
+        uint8_t *u = (uint8_t *)&ui;
+        uint32_t i;
+        for (i = 0; i < sizeof ui; i++)
+            u[i] = 0;
+    }
+    ui.mtrk = 2;
+    ui.trk = 6;
+    ui.held = -1;
     ui.redraw = 1;
 }
 
 void app_frame(void)
 {
-    static uint32_t last_pct, lit_until, last_ble, last_midi;
+    static uint32_t last_pct, lit_until, last_midi, last_ph = 99;
     uint32_t i, now = plat_ms(), pct = plat_master() * 100u / 4096u;
+    int32_t ph;
     input();
     speak();
     for (i = 0; i < NE; i++)                 /* an encoder's light goes out */
@@ -473,25 +1274,21 @@ void app_frame(void)
         lit_until = 0;
         ui.redraw = 1;
     }
-    if (FM1B_BLE_CENTRAL) {                  /* looking: a device found is named at once (REC connects to it) */
-        static int found;
-        int n = ui.looking ? btdev_count() : 0, ev;
-        btdev_page(ui.looking && !set.ble_off);
-        if (n > found && btdev_pick() < n)
-            ble_device_say();
-        found = n;
-        while ((ev = btdev_event()) != BTDEV_NONE)   /* a device connected, given up or lost */
-            if (ev == BTDEV_CONNECTED || ev == BTDEV_NO_ANSWER || ev == BTDEV_LOST)
-                app_say("DEVICE", btdev_word(ev));
-    }
     if (midi_count != last_midi) {
         last_midi = midi_count;
         ui.redraw = 1;
     }
-    if (pct != last_pct || (uint32_t)(plat_ble_connected() | plat_ble_device() << 1) != last_ble ||
-        (ui.msg_until && now >= ui.msg_until)) {
+    ph = playhead();
+    if ((uint32_t)ph != last_ph) {           /* the silent playhead moves */
+        last_ph = (uint32_t)ph;
+        ui.redraw = 1;
+    }
+    if (ui.scr == SC_HOME && now - ui.anim_t >= 80u) {   /* the AGE dial wobbles */
+        ui.anim_t = now;
+        ui.redraw = 1;
+    }
+    if (pct != last_pct || (ui.msg_until && now >= ui.msg_until)) {
         last_pct = pct;
-        last_ble = (uint32_t)(plat_ble_connected() | plat_ble_device() << 1);
         if (now >= ui.msg_until)
             ui.msg_until = 0;
         ui.redraw = 1;
@@ -518,9 +1315,11 @@ void app_file_changed(uint32_t obj)      /* the computer replaced the settings: 
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {
+    const step_t *st = &pat[ui.pat][ui.trk][ui.held < 0 ? 0 : ui.held];
+    uint32_t i, n = 0;
     if (!strcmp(what, "octave"))
         *got = set.octave;
-    else if (!strcmp(what, "wave"))
+    else if (!strcmp(what, "wave"))          /* the MELODY track's preset */
         *got = set.wave;
     else if (!strcmp(what, "note"))
         *got = voice_note;
@@ -532,7 +1331,53 @@ int app_expect(const char *what, int *got)
         *got = ui.prs[ui.last_key];
     else if (!strncmp(what, "turns", 5))    /* turnsN: encoder N's count (plat.h EN_*) */
         *got = ui.turns[atoi(what + 5) % NE];
-    else
+    else if (!strcmp(what, "screen"))
+        *got = ui.scr;
+    else if (!strcmp(what, "page"))
+        *got = ui.page;
+    else if (!strcmp(what, "mode"))
+        *got = ui.mode;
+    else if (!strcmp(what, "track"))
+        *got = ui.trk;
+    else if (!strcmp(what, "pattern"))
+        *got = ui.pat;
+    else if (!strcmp(what, "playing"))
+        *got = ui.playing;
+    else if (!strcmp(what, "rec"))
+        *got = ui.rec;
+    else if (!strcmp(what, "held"))
+        *got = ui.held;
+    else if (!strcmp(what, "steps")) {       /* the steps on in the selected track */
+        for (i = 0; i < NSTEP; i++)
+            n += pat[ui.pat][ui.trk][i].on;
+        *got = (int)n;
+    } else if (!strcmp(what, "stepnote"))    /* the held step's values */
+        *got = st->note;
+    else if (!strcmp(what, "stepvel"))
+        *got = st->vel;
+    else if (!strcmp(what, "stepprob"))
+        *got = st->prob;
+    else if (!strcmp(what, "stepmicro"))
+        *got = st->micro;
+    else if (!strcmp(what, "preset"))        /* the selected melodic track's preset */
+        *got = pre[ui.mtrk];
+    else if (!strcmp(what, "age"))
+        *got = g[G_AGE];
+    else if (!strcmp(what, "tempo"))
+        *got = g[G_TEMPO];
+    else if (!strcmp(what, "swing"))
+        *got = g[G_SWING];
+    else if (!strcmp(what, "echo"))
+        *got = g[G_ECHO];
+    else if (!strcmp(what, "reverb"))
+        *got = g[G_REVERB];
+    else if (!strcmp(what, "cutoff"))        /* the selected melodic track's sound */
+        *got = snd[ui.mtrk][1];
+    else if (!strcmp(what, "voices")) {      /* voices sounding */
+        for (i = 0; i < NVOICE; i++)
+            n += vc[i].note >= 0;
+        *got = (int)n;
+    } else
         return 0;
     return 1;
 }

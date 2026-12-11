@@ -1,6 +1,6 @@
 # Pirogue: progress
 
-Last updated: 2026-12-11 (setup session).
+Last updated: 2026-12-11 (milestone 1).
 
 ## Setup: done
 
@@ -20,9 +20,34 @@ Last updated: 2026-12-11 (setup session).
 
 - `app/tests/basic.txt` was adapted for Pirogue with Ashveen's agreement: it now expects the name PIROGUE, and the template's Bluetooth checks are removed because `ble = false`. All three test scripts pass.
 
-## Next: milestone 1 (Skeleton)
+## Milestone 1 (Skeleton): done
 
-The app renamed PIROGUE, every control wired to something visible, all screens drawn (unbuilt features say SOON), one analog voice playing from the keys.
+The app is PIROGUE, every control does something visible, every screen is drawn, and the keys play one analog voice.
+
+- **Voice:** four at once (a fifth takes the oldest). Two saw waves `DETUNE` apart (WAVE morphs them toward a triangle), two low-pass filters, an attack/decay/sustain/release envelope, and a slow random pitch drift whose width follows AGE (at AGE 50 it is the track's own depth, at 100 it doubles). Four presets: TAPE KEYS, WARM PAD, SOFT BASS, DUST LEAD. BASS, CHORDS and MELODY each hold their own sound; the keys play whichever melodic track was selected last. Output passes a soft `tanh`, so four loud voices round off rather than clip. The saws are not band-limited, so very high notes alias a little (the filter hides most of it); worth revisiting in milestone 3.
+- **Screens:** HOME, STEP, SOUND (EDIT, ENV, LFO), FX (SENDS, SETTINGS), GLOBAL (TIME, MORE, CPU), SCALE, SONG, SAVE, ARP. Screenshots of each are in `app/docs/img/`.
+- **Controls as built:** SEQ toggles PLAY and STEP mode. HOME pressed twice opens SONG. SEL is the spec's SCL (scale). On HOME, SELECT picks the track and PRESET picks the pattern; on other screens SELECT turns the pages and PRESET changes the preset. In STEP mode the white keys toggle steps (hold one and turn K1 to K4 for note, velocity, probability, timing; editing a step switches it on), black keys 1 to 8 pick the track, 9, 10, 11 copy, paste, clear. PLAY starts a silent playhead that follows TEMPO. PLAY held and REC says TAPE STOP SOON. REC arms (a light, nothing records yet). ALGO says FM SOON. ARP says SOON.
+- **Live now:** DETUNE, CUTOFF, WAVE, LEVEL, ATTACK, DECAY, SUSTAIN, RELEASE, DRIFT RATE, DRIFT DEPTH, TEMPO (the playhead) and AGE (the drift). Everything else you can turn is stored and shown with an orange SOON.
+- **Patterns:** 16 patterns of 8 tracks of 16 steps are held in memory (10 KB of RAM). They make no sound and are not saved until milestone 8.
+
+### What SAVE keeps for now
+
+Only the octave and the MELODY track's preset, in the template's 8-byte settings record, so `companion.txt` is unchanged. The project (patterns, sounds, globals) needs new store objects and flash offsets, which come with milestone 8.
+
+### Tests
+
+- `app/tests/skeleton.txt` (new, 82 checks): every screen button, SELECT pages, all knobs on HOME and on parameter pages, track and pattern choice, transport and the tape stop gesture, STEP mode (steps, held-step editing, copy/paste/clear, keys silent), four-voice polyphony and the steal, level and headroom, OCT- + OCT+ held together.
+- `app/tests/basic.txt`: three lines changed because of Pirogue decisions (PRESET on HOME is now the pattern, so `tap EDIT` first; the spoken screen text; ARP says SOON).
+- `app/tests/screens.txt`: rewritten to take one picture of every screen; the three template names are kept.
+- `companion.txt`: unchanged, passes.
+
+### Build
+
+Firmware builds, all checks ok: 99,696 B of flash, 39,668 B of 98,304 B RAM (up from 28 KB because of the patterns). `fm1.toml`'s `screenshot` path now points at `app/docs/img/screen-playing.png` (it was relative to the wrong folder).
+
+## Next: milestone 2 (Sequencer and drums)
+
+The clock, 8 tracks, step entry, transport, swing, micro-timing, probability, patterns; the four drum voices and one kit.
 Begin with a plan and wait for the go-ahead.
 
 ## Ashveen must do by hand

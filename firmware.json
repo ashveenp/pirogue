@@ -10,6 +10,7 @@
   "install": "https://charlesvestal.github.io/fm1-base/install/",
   "site": "https://charlesvestal.github.io/fm1-base/",
   "source": "https://github.com/ashveenp/pirogue",
+  "screenshot": "app/docs/img/screen-playing.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],

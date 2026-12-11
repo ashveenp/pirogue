@@ -1,0 +1,250 @@
+# Pirogue, milestone 1 (Skeleton): every control, every screen, the voice. tools/build.py app --host, then
+#   app/build/host/pirogue_host app/tests/skeleton.txt app/build/host
+wait 600
+# --- boot: HOME, the MELODY track, the defaults
+expect screen 0
+expect track 6
+expect age 50
+expect tempo 90
+expect swing 58
+expect echo 20
+expect reverb 35
+expect mode 0
+# --- every screen button
+tap EDIT
+wait 30
+expect screen 2
+expect page 0
+tap ENV
+wait 30
+expect screen 2
+expect page 1
+tap LFO
+wait 30
+expect page 2
+tap FX
+wait 30
+expect screen 3
+tap GLO
+wait 30
+expect screen 4
+tap SEL
+wait 30
+expect screen 7
+tap ARP
+wait 30
+expect screen 8
+tap SAVE
+wait 30
+expect screen 6
+tap HOME
+wait 30
+expect screen 0
+# HOME twice: the song, and back
+tap HOME
+wait 30
+expect screen 5
+tap HOME
+wait 30
+expect screen 0
+# --- SELECT turns the pages (GLO has three: TIME, MORE, CPU)
+tap GLO
+turn SELECT 1
+wait 30
+expect page 1
+turn SELECT 1
+wait 30
+expect page 2
+turn SELECT 1
+wait 30
+expect page 0
+turn SELECT -1
+wait 30
+expect page 2
+turn SELECT 1
+wait 30
+# --- the four knobs on a parameter page: TEMPO (40..160, one step each)
+turn K1 10
+wait 30
+expect tempo 100
+turn K1 -10
+wait 30
+expect tempo 90
+# --- the four knobs on HOME: AGE, SWING, ECHO, REVERB
+tap HOME
+wait 30
+turn K1 5
+turn K2 -3
+turn K3 10
+turn K4 -10
+wait 30
+expect age 55
+expect swing 55
+expect echo 30
+expect reverb 25
+turn K2 -50
+wait 30
+expect swing 50
+# --- SELECT on HOME picks the track; MELODY, CHORDS, ... wraps round
+turn SELECT -1
+wait 30
+expect track 5
+turn SELECT 2
+wait 30
+expect track 7
+turn SELECT 1
+wait 30
+expect track 0
+turn SELECT -1
+wait 30
+expect track 7
+turn SELECT -1
+wait 30
+turn SELECT -1
+wait 30
+expect track 5
+# --- PRESET on HOME is the pattern
+turn PRESET 2
+wait 30
+expect pattern 2
+turn PRESET -5
+wait 30
+expect pattern 0
+# --- the sound pages edit the selected melodic track (CHORDS: its own preset, WARM PAD = 1)
+tap EDIT
+wait 30
+expect preset 1
+turn K2 5
+wait 30
+expect cutoff 66
+turn PRESET 1
+wait 30
+expect preset 2
+expect wave 0
+turn ALGO 1
+wait 30
+# the MELODY track keeps its own
+turn SELECT 1
+tap HOME
+turn SELECT 1
+wait 30
+expect track 6
+expect preset 0
+# --- transport: PLAY on release, REC arms, PLAY + REC is the tape stop
+tap PLAY
+wait 30
+expect playing 1
+tap PLAY
+wait 30
+expect playing 0
+tap REC
+wait 30
+expect rec 1
+tap REC
+wait 30
+expect rec 0
+press PLAY
+tap REC
+release PLAY
+wait 30
+expect playing 0
+expect rec 0
+listen
+press PLAY
+tap REC
+release PLAY
+wait 30
+said TAPE STOP
+# --- STEP mode: SEQ toggles, the white keys are steps, the black keys the tracks
+tap SEQ
+wait 30
+expect mode 1
+expect screen 1
+expect steps 0
+tapkey w0
+wait 30
+expect steps 1
+tapkey w0
+wait 30
+expect steps 0
+tapkey w0
+tapkey w5
+tapkey w9
+wait 30
+expect steps 3
+# hold a step, turn K1 note, K2 velocity, K3 probability, K4 timing
+key w5 down
+wait 30
+expect held 5
+turn K1 3
+turn K2 -10
+turn K3 -2
+turn K4 3
+wait 30
+expect stepnote 75
+expect stepvel 80
+expect stepprob 90
+expect stepmicro 6
+key w5 up
+wait 30
+expect held -1
+# the keys edit steps, they do not sound
+key w3 down
+wait 60
+expect voices 0
+expect note -1
+key w3 up
+# black keys 1..8 pick the track; 9 copy, 10 paste, 11 clear
+tapkey b3
+wait 30
+expect track 3
+tapkey b6
+wait 30
+expect track 6
+expect steps 4
+tapkey b8
+tapkey b4
+wait 30
+expect track 4
+expect steps 0
+tapkey b9
+wait 30
+expect steps 4
+tapkey b10
+wait 30
+expect steps 0
+tap SEQ
+wait 30
+expect mode 0
+expect screen 0
+# --- the voice: four at once, a fifth takes the oldest, all let go
+tapkey b0
+wait 30
+peakreset
+key 0 down
+key 4 down
+key 7 down
+key 11 down
+wait 150
+expect voices 4
+key 14 down
+wait 100
+expect voices 4
+expect peak_db_min -30
+expect peak_db_max -1
+key 0 up
+key 4 up
+key 7 up
+key 11 up
+key 14 up
+wait 3000
+expect voices 0
+expect note -1
+# OCT- and OCT+ held together are left to the platform: the octave does not move
+press OCT-
+press OCT+
+wait 30
+release OCT+
+release OCT-
+wait 30
+expect octave -1

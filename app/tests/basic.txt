@@ -1,4 +1,4 @@
-# Pirogue (the template, unchanged) in the host simulator: tools/build.py app --host, then
+# Pirogue's first checks (from the template's) in the host simulator: tools/build.py app --host, then
 #   app/build/host/pirogue_host app/tests/basic.txt app/build/host   (no Bluetooth: ble = false)
 wait 600
 shot boot.png
@@ -14,6 +14,8 @@ tap OCT+
 wait 30
 expect octave 1
 expect dirty 1
+tap EDIT
+wait 30
 turn PRESET 1
 wait 30
 expect wave 1
@@ -42,10 +44,10 @@ expect peak_db_min -30
 midi 80 3C 00
 listen
 wait 100
-said PIROGUE. OCTAVE +1. WAVE TRIANGLE
+said PIROGUE. HOME. TRACK MELODY. AGE 50. SWING 58
 tap ARP
 wait 30
-said BUTTON ARP
+said ARP SOON
 # MASTER turned while a note plays: the gain glides, so no sample jumps further than the wave itself does
 midi 90 45 64
 wait 100

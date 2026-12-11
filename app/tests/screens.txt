@@ -1,16 +1,75 @@
-# The manual's screenshots (template/docs/img): tools/build.py template --host, then
-#   template/build/host/template_host template/tests/screens.txt template/docs/img
+# The manual's screenshots (app/docs/img): tools/build.py app --host, then
+#   app/build/host/pirogue_host app/tests/screens.txt app/docs/img
+# The three first names are the template's (the manual and fm1.toml point at them); the rest are Pirogue's screens.
 wait 900
+# HOME, with a few steps in and the transport running
+tap SEQ
+tapkey w0
+tapkey w4
+tapkey w8
+tapkey w12
+tapkey b0
+tapkey w2
+tapkey w6
+tapkey w10
+tapkey w14
+tapkey b2
+tapkey w1
+tapkey w5
+tapkey w9
+tapkey w13
+tapkey b4
+tapkey w0
+tapkey w3
+tapkey w7
+tapkey w10
+tapkey b6
+tap SEQ
+tap PLAY
+wait 1600
 shot screen-ready.png
+# a key held: the voice playing, the keys' velocity on the keyboard
 key 7 down 90 50
-press FX
-turn K3 3
-wait 1400
+wait 1500
 shot screen-playing.png
-release FX
 key 7 up
-tap OCT+
-wait 30
-turn PRESET 1
-wait 30
+# the step screen, a step held
+tap SEQ
+key w5 down
+wait 1500
+shot screen-step.png
+key w5 up
+tap SEQ
+tap PLAY
+tap EDIT
+wait 1500
 shot screen-settings.png
+tap ENV
+wait 1500
+shot screen-env.png
+tap LFO
+wait 1500
+shot screen-lfo.png
+tap FX
+wait 1500
+shot screen-fx.png
+tap GLO
+wait 1500
+shot screen-glo.png
+tap SEL
+wait 1500
+shot screen-scale.png
+tap ARP
+wait 1500
+shot screen-arp.png
+tap SAVE
+wait 1500
+shot screen-save.png
+tap HOME
+tap HOME
+wait 1500
+shot screen-song.png
+tap GLO
+turn SELECT 2
+wait 1500
+shot screen-cpu.png

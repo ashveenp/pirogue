@@ -1,6 +1,86 @@
 # SPDX-License-Identifier: MPL-2.0
 # The template's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
 # url: https://charlesvestal.github.io/fm1-base/words/
-TEMPLATE	template
-K1 OCTAVE	knob 1, octave
-K2 WAVE	knob 2, wave
+PIROGUE	pirogue
+PLAY MODE	play mode, the keys play
+STEP MODE	step mode, the keys edit steps
+RUNNING	transport running
+STOPPED	transport stopped
+REC	record armed
+SOON	soon, not built yet
+AGE	age
+DRUM AGE	drum age
+SWING	swing
+ECHO	echo
+REVERB	reverb
+TEMPO	tempo
+BPM	beats per minute
+PATTERN	pattern
+SONG --	song, empty
+TRACK KICK	track kick
+TRACK SNARE	track snare
+TRACK HATS	track hats
+TRACK PERC	track percussion
+TRACK BASS	track bass
+TRACK CHORDS	track chords
+TRACK MELODY	track melody
+TRACK BROADCAST	track broadcast
+KICK	kick
+SNRE	snare
+HATS	hats
+PERC	percussion
+BASS	bass
+CHRD	chords
+MELO	melody
+BCST	broadcast
+CLEAN RECORDING	age low, a clean recording
+WORN IN	age medium, worn in
+A TIRED PROJECTOR	age high, a tired projector
+FOUND IN A LOFT	age at the top, found in a loft
+DETUNE	detune
+CUTOFF	filter cutoff
+WAVE	wave
+LEVEL	level
+ATTACK	attack
+DECAY	decay
+SUSTAIN	sustain
+RELEASE	release
+DRIFT RATE	drift rate
+DRIFT DEPTH	drift depth
+PORTAMENTO	portamento
+VIBRATO	vibrato
+CHORUS	chorus
+PAN	pan
+TAPE	tape
+CHORUS RATE	chorus rate
+ECHO TIME	echo time
+REVERB SIZE	reverb size
+TIMING DRIFT	timing drift
+MIDI CHANNEL	midi channel
+CLOCK	clock
+ROOT	root note
+SCALE	scale
+FOLLOW	follow the scale
+CHORD	chord type
+NOTE	note
+VELOCITY	velocity
+PROBABILITY	probability
+TIMING	timing
+SOUND	sound
+EDIT	edit
+ENV	envelope
+LFO	l f o
+SETTINGS	settings
+SENDS	sends
+TIME	time
+MORE	more
+CPU	c p u
+TAPE KEYS	preset tape keys
+WARM PAD	preset warm pad
+SOFT BASS	preset soft bass
+DUST LEAD	preset dust lead
+SELECT: PAGE    K1 TO K4: VALUES	select turns the page, knobs one to four change the values
+K1 TO K4: VALUES	knobs one to four change the values
+BLACK KEYS 1 TO 8: TRACK	black keys one to eight pick the track
+9 COPY    10 PASTE    11 CLEAR	black keys nine copy, ten paste, eleven clear
+HOLD A STEP KEY AND TURN K1 TO K4	hold a step key and turn knobs one to four
