@@ -153,7 +153,7 @@ static void globals_init(void)
 #define NVOICE 4
 typedef struct {
     int32_t note;                        /* -1: free */
-    float vel, ph1, ph2, phs, env, lp1, lp2, drift, pitch, pan;
+    float vel, ph1, ph2, phs, env, lp1, lp2, drift, pitch, pan, off;   /* off: this note's own tuning error, in cents */
     uint8_t gate, stage;                 /* stage 0 attack, 1 decay and sustain */
     uint32_t age;
 } voice_t;
@@ -226,6 +226,8 @@ static void voice_on(int32_t note, uint32_t vel)     /* audio interrupt */
     vo->age = ++vc_clock;
     vo->pitch = snd[play_mt < 3u ? play_mt : 2u][10] ? last_pitch : (float)note;   /* PORTAMENTO: slide from the last note */
     vo->pan = fm_sinf((float)note * 2.4f);   /* each note has its own place between left and right */
+    rnd = rnd * 1664525u + 1013904223u;      /* AGE: no two notes are quite in tune, up to 20 cents at 100 */
+    vo->off = (((float)(rnd >> 8) / 8388608.0f) - 1.0f) * (float)g[G_AGE] * 0.2f;
     last_pitch = (float)note;
 }
 static void voice_off(int32_t note)                  /* audio interrupt */
@@ -274,6 +276,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float mixl[APP_BLOCK], mixr[APP_BLOCK];
     static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
+    static float hiss_prev;
     float dcents[NVOICE];
     uint32_t i, v, c;
     const uint8_t *sp = snd[play_mt < 3u ? play_mt : 2u];
@@ -294,6 +297,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                                         (0.002f * fm_exp2f((float)sp[10] / 127.0f * 9.0f))) : 1.0f;
     float r_up = fm_exp2f(det / 2400.0f), r_dn = fm_exp2f(-det / 2400.0f);
     float gcomp = 1.0f + kres * 0.6f;
+    float drive = 1.0f + age * 4.0f, mk = (1.0f + age * 0.8f) / drive;   /* mk: unity for quiet sounds, a little more for loud */
+    float hiss_amp = 0.07f * age * fm_sqrtf(age);                       /* none at 0, faint at 50, plain at 100 */
     while (ev_r != ev_w) {                   /* the main loop's notes */
         nev_t e = evq[ev_r];
         ev_r = (uint8_t)((ev_r + 1u) & 31u);
@@ -337,7 +342,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             if (vo->note < 0)
                 continue;
             vo->pitch += ((float)vo->note - vo->pitch) * kp;
-            inc = 440.0f * fm_exp2f(((vo->pitch - 69.0f) * 100.0f + dcents[v] + shared) / 1200.0f) / 44100.0f;
+            inc = 440.0f * fm_exp2f(((vo->pitch - 69.0f) * 100.0f + dcents[v] + shared + vo->off) / 1200.0f) / 44100.0f;
             fc = 60.0f * fm_exp2f(cut + (float)(vo->note - 60) / 24.0f + vo->env * fenv);
             if (fc > 7500.0f)                /* (the filter's resonance stays stable below this) */
                 fc = 7500.0f;
@@ -390,9 +395,16 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
     }
     for (i = 0; i < n; i++) {
+        float h, nz;
         gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
-        lr[2 * i] = (int32_t)(fm_tanhf(mixl[i]) * gain_now);     /* soft: four loud voices round off, not clip */
-        lr[2 * i + 1] = (int32_t)(fm_tanhf(mixr[i]) * gain_now);
+        rnd = rnd * 1664525u + 1013904223u;                      /* hiss: noise with its lows taken out, as on tape */
+        nz = ((float)(rnd >> 8) / 8388608.0f) - 1.0f;
+        h = (nz - hiss_prev) * hiss_amp;
+        hiss_prev = nz;
+        /* AGE drives the mix into a soft clip (the tape's saturation): the quiet parts stay as they are, the loud parts
+         * flatten and grow harmonics; a little makeup keeps the level */
+        lr[2 * i] = (int32_t)((fm_tanhf(mixl[i] * drive) * mk + h) * gain_now);
+        lr[2 * i + 1] = (int32_t)((fm_tanhf(mixr[i] * drive) * mk + h * 0.8f) * gain_now);
     }
 }
 
@@ -692,10 +704,15 @@ static void set_mode(int32_t m)
     app_say("MODE", m ? "STEP" : "PLAY");
 }
 
+static int32_t knob_step(int32_t lo, int32_t hi)   /* detents to units: 0..100 goes by 5 (20 detents end to end), 0..127 by 4 */
+{
+    return hi == 127 ? 4 : (hi == 100 && lo == 0) ? 5 : 1;
+}
+
 static void param_turn(const par_t *p, uint8_t *v, int32_t e)
 {
     char t[24] = "";
-    int32_t stp = p->hi == 127 ? 2 : 1;
+    int32_t stp = knob_step(p->lo, p->hi);
     *v = (uint8_t)clamp((int32_t)*v + e * stp, p->lo, p->hi);
     par_text(p, *v, t);
     if (!p->live)
@@ -745,7 +762,8 @@ static void knob_turn(int32_t knob, int32_t e)   /* K1..K4 */
     if (ui.scr == SC_HOME) {
         uint8_t *v = &g[HOME_K[knob].idx];
         char t[8];
-        *v = (uint8_t)clamp((int32_t)*v + e, HOME_K[knob].idx == G_SWING ? 50 : 0, HOME_K[knob].hi);
+        int32_t lo = HOME_K[knob].idx == G_SWING ? 50 : 0;
+        *v = (uint8_t)clamp((int32_t)*v + e * knob_step(lo, HOME_K[knob].hi), lo, HOME_K[knob].hi);
         int_text(*v, t);
         app_say(HOME_K[knob].name, t);
     } else if (pages_of(ui.scr) && knob < pages_of(ui.scr)[ui.page].n) {

@@ -73,10 +73,10 @@ expect tempo 90
 # --- the four knobs on HOME: AGE, SWING, ECHO, REVERB
 tap HOME
 wait 30
-turn K1 5
+turn K1 1
 turn K2 -3
-turn K3 10
-turn K4 -10
+turn K3 2
+turn K4 -2
 wait 30
 expect age 55
 expect swing 55
@@ -114,9 +114,9 @@ expect pattern 0
 tap EDIT
 wait 30
 expect preset 1
-turn K2 5
+turn K2 2
 wait 30
-expect cutoff 50
+expect cutoff 48
 turn PRESET 1
 wait 30
 expect preset 2
@@ -131,9 +131,9 @@ expect snd12 70
 expect snd13 40
 expect snd14 100
 expect snd15 0
-turn K3 5
+turn K3 2
 wait 30
-expect snd14 110
+expect snd14 108
 turn SELECT 1
 wait 30
 expect page 0
@@ -142,8 +142,8 @@ tap LFO
 turn K3 2
 turn K4 2
 wait 30
-expect snd10 44
-expect snd11 4
+expect snd10 48
+expect snd11 8
 # the MELODY track keeps its own
 turn SELECT 1
 tap HOME
