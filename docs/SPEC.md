@@ -200,6 +200,13 @@ Preset and kit names are original. No track titles or album names from any artis
   patterns or projects, and a restored session starts with everything unmuted.
 - **Song end:** the chain either loops (the default) or plays once and stops, with tails ringing out. A REST entry is a
   silent stretch of the chain that uses no pattern.
+- **Open point, for milestone 10: do tracks restart when the pattern changes?** The clock counts steps from PLAY, and a bar
+  is only 16 of those steps (there is no bar counter). A track plays step `count % its length`, so a track of another length
+  drifts against the rest, and a pattern change (at a multiple of 16) does not restart anyone: a 15-step track carries on
+  from where it was in the new pattern. That keeps the tape-loop drift alive across changes, but in a song chain each entry
+  would start its odd-length tracks in a phase that depends on how long the song has been playing. To decide with the chain:
+  carry on (the current behaviour, and the leaning), restart every track at step 1 on each entry, or a choice per entry.
+  Step conditions count passes the same way, so they follow whichever is chosen.
 - Clock: sample-counting in the render. MIDI clock in (follow) and out.
 - Tape stop: a punch-in FX (see Effects) that slows the whole mix to a halt over about a second, then stops the transport.
 
@@ -356,5 +363,5 @@ Each milestone ends with the host tests passing, the emulator published, and doc
 8. **Tape:** what is left of the master tape stage: dropouts as a possible fifth control, "powder" compression, grain.
    Small; it may be folded into milestone 9.
 9. **Effects:** drum crunch, chorus, echo (with reverse), reverb, and the punch-in FX, starting with TAPE STOP, then the WOW and FILTER throws and DUB.
-10. **Storage and songs:** projects, the song chain (with song end LOOP or ONCE, and REST), MIDI in and clock (CC7 relative to MASTER), companion backup, the session-restore slot, a format version on everything stored, and the can't-undo dialogs (cancel by default). Saving to flash can fail on some units (stock V16 reports): check every write, show a clear error, never leave a half-written project.
+10. **Storage and songs:** projects, the song chain (with song end LOOP or ONCE, and REST; and the open point on restarting tracks at a pattern change), MIDI in and clock (CC7 relative to MASTER), companion backup, the session-restore slot, a format version on everything stored, and the can't-undo dialogs (cancel by default). Saving to flash can fail on some units (stock V16 reports): check every write, show a clear error, never leave a half-written project.
 11. **Content:** the presets, the 4 kits, a demo project, the manual, and the HOME-held help overlay.
