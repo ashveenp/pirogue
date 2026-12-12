@@ -89,7 +89,8 @@ wait 30
 tapkey b2
 wait 30
 expect track 2
-turn SELECT -13
+# (the length is on K2 of the STEP screen since revision 3.10; SELECT picks the track there)
+turn K2 -13
 wait 30
 expect len 3
 tap SEQ

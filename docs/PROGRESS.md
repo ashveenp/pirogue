@@ -1,6 +1,6 @@
 # Pirogue: progress
 
-Last updated: 2026-12-11 (milestone 3, revision 3.1).
+Last updated: 2026-12-12 (milestone 3, revision 3.10).
 
 ## Setup: done
 
@@ -177,6 +177,19 @@ The plan changed after Ashveen's review, and the screens now show it. What moved
 
 The three demo patterns (revision 3.8) now use the new track order. Suggested sounds: BASS = track 6, CHORDS = 7, LEAD = 8.
 
+## Revision 3.10: the interface follows SPEC 0.6 (no new sound)
+
+Asked for by Ashveen before he had heard M3.9: rebuild the interface to the rules settled in the Skiff talk. Interface and sequencer only; the output hash of the starter beat is unchanged (523034701, on two cores and on one), so M3.9 and M3.10 sound the same.
+
+- **Undo.** SAVE held for half a second undoes the last edit, up to six in a row; a tap of SAVE still saves (now on release). It covers toggling a step, a held step's knob turns, paste, clear and track length, and holding a step and turning its knobs is one level, as is a run of length turns. Before an edit the one track it changes is copied (about 100 bytes), so six levels cost under 1 KB. There is no redo, and the history is not saved. An undo from another pattern says where ("UNDO P5 KICK"); with nothing left it says "NOTHING TO UNDO".
+- **SELECT picks tracks on the STEP screen, and the length is K2.** With no step held, K1 is GATE (still SOON) on melodic tracks and K2 sets the track's length on every track.
+- **The PLAY or STEP mark** stays in the top right while a message is showing (it used to be covered). Long messages shrink to fit beside it.
+- **Step conditions.** On a held step the probability knob (K3) goes from 100 % down to 0 % and then on through 1:2, 2:2, 1:4, 2:4, 3:4 and 4:4. A conditional step says so on its cell and in the held panel ("CONDITION 1:2"). A track's pass number is the steps played so far divided by its length. A step has a probability or a condition, never both.
+- **Messages:** a failed save now says "COULD NOT SAVE, PRESS SAVE AGAIN". `words.tsv` has the new screen text.
+- **Tests:** `interface.txt` (new, 94 checks): SELECT and K2, every kind of undo and its depth, the six-level limit, tap against hold of SAVE, the knob's whole range including a fast spin, and conditions in the clock over five bars (3, 5, 7, 10 and 13 hits). `sequencer.txt` changed in one place because of this decision: the length is set with K2, not SELECT. All ten scripts pass.
+- **Build:** M3.10; image 126,476 B, RAM .data+.bss 51,764 B of 98,304 B (steps grew by one byte each, undo adds under 1 KB), all checks ok.
+- **Not built, still to come:** mutes and the PLAY-held panic (milestone 5), session restore, the format version and the can't-undo dialogs (milestone 10), the help overlay (11). The half-second hold is a guess to be judged by thumb.
+
 ## Notes from the M-VAVE forum (V16 release notes, read 12 December 2026)
 
 Nothing forces a change. Taken into the plan: the PLAY-held panic and real-time erase (milestone 5), CC7 relative to MASTER and careful flash saves (milestone 9). Also worth knowing: stock V16 runs 20 FM voices across 8 parts, so our caps (6 or 7 voices, 5 drums) are probably cautious, but nothing is measured; users report clicks on fast-attack FM sounds (watch MUSIC BOX and LOFT EP when notes overlap), and several ask for patterns that remember their sounds (not built).
@@ -189,7 +202,7 @@ Ashveen is still testing build M3.9 (families, presets, voice reserves, one core
 
 Ashveen and I went through Skiff's manual and design notes (github.com/illuminus5/skiff) and settled 16 points. Docs only, no code changed. Everything is written into SPEC.md (new Interface rules section, the controls table, sequencing, effects, what is stored, decisions, milestones) and CLAUDE.md's save rule was reworded.
 
-Where each lands: milestone 4 gets the snare's FLAM variant. Milestone 5 gets TAKE (notes only) and track mutes (PLAY held + black key, at the bar line), and may be split in two when planned. A new milestone 5b gets undo (six levels, SAVE held), the PLAY or STEP mark on every screen, SELECT picking tracks (track length moves to a knob) and step conditions on the probability knob. Milestone 9 gets the WOW and FILTER throws and DUB. Milestone 10 gets the session-restore slot, a format version on everything stored, song end LOOP or ONCE with REST, and the can't-undo dialogs. Milestone 11 gets the HOME-held help overlay. Rules that apply from now on: messages name the way out, and colour or lights are never the only signal.
+Where each lands: milestone 4 gets the snare's FLAM variant. Milestone 5 gets TAKE (notes only) and track mutes (PLAY held + black key, at the bar line), and may be split in two when planned. A new milestone 5b gets undo (six levels, SAVE held), the PLAY or STEP mark on every screen, SELECT picking tracks (track length moves to a knob) and step conditions on the probability knob (all built in revision 3.10, below). Milestone 9 gets the WOW and FILTER throws and DUB. Milestone 10 gets the session-restore slot, a format version on everything stored, song end LOOP or ONCE with REST, and the can't-undo dialogs. Milestone 11 gets the HOME-held help overlay. Rules that apply from now on: messages name the way out, and colour or lights are never the only signal.
 
 Housekeeping, 12 December 2026: SPEC 0.6 and CLAUDE.md were checked against the build and brought up to date (AGE wording, the claim that EMBER and the drums were ported from Felucca, preset counts, stale page and milestone references).
 

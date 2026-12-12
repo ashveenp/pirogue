@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.9"
+#define APP_REV "M3.10"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -287,7 +287,11 @@ static uint8_t last_pre[3][6] = {{0, 5, 10, 15, 20, 25}, {0, 5, 10, 15, 20, 25},
 typedef struct {
     uint8_t on, note, vel, prob;
     int8_t micro;
+    uint8_t cond;                        /* 0 none, else a condition 1..6 (COND_A:COND_B): plays on that pass of every COND_B passes */
 } step_t;
+/* the step conditions: 1:2 2:2 1:4 2:4 3:4 4:4 (a condition replaces the probability: the step always plays on its pass) */
+static const uint8_t COND_A[7] = {0, 1, 2, 1, 2, 3, 4}, COND_B[7] = {0, 2, 2, 4, 4, 4, 4};
+static const char *const COND_NAME[7] = {"", "1:2", "2:2", "1:4", "2:4", "3:4", "4:4"};
 static step_t pat[NPAT][NTRK][NSTEP];    /* not saved until milestone 8 */
 static step_t clip[NSTEP];
 static uint8_t plen[NPAT][NTRK];             /* each track's length in steps, 1..16, per pattern */
@@ -320,6 +324,7 @@ static void steps_init(void)
                 st->vel = 100;
                 st->prob = 100;
                 st->micro = 0;
+                st->cond = 0;
             }
     for (p = 0; p < NPAT; p++)
         for (t = 0; t < NTRK; t++)
@@ -962,6 +967,9 @@ static void sched(uint32_t s, int32_t base)
         int32_t d;
         if (!st->on)
             continue;
+        /* CONDITION: each track counts its own passes (the steps so far over its length), so conditions combine with track lengths */
+        if (st->cond && (s / plen[cur_pat][t]) % COND_B[st->cond] != (uint32_t)COND_A[st->cond] - 1u)
+            continue;
         rnd = rnd * 1664525u + 1013904223u;
         if ((rnd >> 16) % 100u >= st->prob)  /* PROBABILITY */
             continue;
@@ -1411,6 +1419,8 @@ static struct {
     int8_t held;                         /* the step key held, -1 none */
     uint8_t held_edit;                   /* a knob turned while it was held */
     uint8_t clip_full;
+    uint8_t save_dn, save_fired;         /* SAVE held: a tap saves (on release), a hold of HOLD_MS undoes (once per hold) */
+    uint32_t save_t0;
     uint32_t play_t0, anim_t;
     uint8_t redraw;
 } ui;
@@ -1492,6 +1502,75 @@ void app_say(const char *a, const char *b)
             text_cat(t, ui.msg[1]);
         }
         ann_say(t, 0, ANN_NOW);
+    }
+}
+
+/* ------------------------------------------------------------------- undo --- */
+/* SAVE held undoes the last edit, up to six in a row. Before an edit the one track it changes is copied (its 16 steps and
+ * its length, about 100 bytes), so six levels cost under 1 KB. It covers step edits, paste, clear and track length; not
+ * sound knobs or tempo. One gesture is one level: holding a step key and turning its knobs is a single edit, and a run of
+ * length turns is a single edit. The history is not saved and starts empty at power-on. */
+#define NUNDO 6
+#define HOLD_MS 500u                         /* how long SAVE is held before it undoes (a tap is much shorter) */
+enum { UK_STEP, UK_LEN };
+typedef struct {
+    uint8_t pat, trk, len, kind;
+    uint32_t t;
+    step_t s[NSTEP];
+} undo_t;
+static undo_t undo_st[NUNDO];
+static uint8_t undo_n;
+
+static void undo_push(uint8_t kind)          /* call before the edit */
+{
+    undo_t *u;
+    uint32_t i, now = plat_ms();
+    if (kind == UK_LEN && undo_n) {          /* a run of length turns on one track is one level */
+        u = &undo_st[undo_n - 1u];
+        if (u->kind == UK_LEN && u->pat == ui.pat && u->trk == ui.trk && now - u->t < 1500u) {
+            u->t = now;
+            return;
+        }
+    }
+    if (undo_n == NUNDO) {                   /* full: the oldest falls off */
+        for (i = 1; i < NUNDO; i++)
+            undo_st[i - 1u] = undo_st[i];
+        undo_n--;
+    }
+    u = &undo_st[undo_n++];
+    u->pat = ui.pat;
+    u->trk = ui.trk;
+    u->len = plen[ui.pat][ui.trk];
+    u->kind = kind;
+    u->t = now;
+    for (i = 0; i < NSTEP; i++)
+        u->s[i] = pat[ui.pat][ui.trk][i];
+}
+
+static void undo_pop(void)
+{
+    const undo_t *u;
+    uint32_t i;
+    if (!undo_n) {
+        app_say("NOTHING TO UNDO", "");
+        return;
+    }
+    u = &undo_st[--undo_n];
+    for (i = 0; i < NSTEP; i++)
+        pat[u->pat][u->trk][i] = u->s[i];
+    plen[u->pat][u->trk] = u->len;
+    ui.held = -1;
+    ui.redraw = 1;
+    if (u->pat != ui.pat) {                  /* an edit from another pattern: say which */
+        char t[24];
+        t[0] = 'P';
+        t[1] = 0;
+        int_text(u->pat + 1, t + 1);
+        text_cat(t, " ");
+        text_cat(t, TRK_NAME[u->trk]);
+        app_say("UNDO", t);
+    } else {
+        app_say("UNDO", TRK_NAME[u->trk]);
     }
 }
 
@@ -1694,10 +1773,34 @@ static void step_turn(int32_t knob, int32_t e)   /* the held step, by K1..K4 */
         int_text(st->vel, t);
         app_say("VELOCITY", t);
     } else if (knob == 2) {
-        st->prob = (uint8_t)clamp((int32_t)st->prob + e * 5, 0, 100);
-        int_text(st->prob, t);
-        text_cat(t, "%");
-        app_say("PROBABILITY", t);
+        /* one knob, one value: 100% down to 0%, then on into the six conditions (1:2 2:2 1:4 2:4 3:4 4:4); turning back
+         * up leaves the conditions at 0%. A condition makes the step always play on its pass (probability 100). */
+        if (st->cond) {                      /* e > 0 climbs back out: `cond` clicks reach 0%, the rest add 5% each */
+            int32_t c = (int32_t)st->cond - e;
+            if (c < 1) {
+                st->cond = 0;
+                st->prob = (uint8_t)clamp((1 - c) * 5 - 5, 0, 100);
+            } else {
+                st->cond = (uint8_t)(c > 6 ? 6 : c);
+            }
+        } else if (e < 0) {                  /* clicks down: to 0% first (5% a click), what is left goes into the conditions */
+            int32_t to_zero = ((int32_t)st->prob + 4) / 5, rest = -e - to_zero;
+            if (rest > 0) {
+                st->cond = (uint8_t)(rest > 6 ? 6 : rest);
+                st->prob = 100;
+            } else {
+                st->prob = (uint8_t)clamp((int32_t)st->prob + e * 5, 0, 100);
+            }
+        } else {
+            st->prob = (uint8_t)clamp((int32_t)st->prob + e * 5, 0, 100);
+        }
+        if (st->cond) {
+            app_say("CONDITION", COND_NAME[st->cond]);
+        } else {
+            int_text(st->prob, t);
+            text_cat(t, "%");
+            app_say("PROBABILITY", t);
+        }
     } else {
         st->micro = (int8_t)clamp((int32_t)st->micro + e * 2, -50, 50);
         sint_text(st->micro, t);
@@ -1714,6 +1817,15 @@ static void knob_turn(int32_t knob, int32_t e)   /* K1..K4 */
     }
     if (ui.scr == SC_HOME) {                 /* HOME keeps clean: its knobs do nothing (tempo and swing are on GLOBAL, sends on FX) */
         return;
+    } else if (ui.scr == SC_STEP && knob == 1) {   /* no step held: K2 sets this track's length (tracks of different lengths drift against each other) */
+        uint8_t *ln = &plen[ui.pat][ui.trk];
+        char t[8];
+        int32_t nl = clamp((int32_t)*ln + e, 1, NSTEP);
+        if (nl != (int32_t)*ln)              /* (at an end nothing changes, so nothing to undo) */
+            undo_push(UK_LEN);
+        *ln = (uint8_t)nl;
+        int_text(*ln, t);
+        app_say("LENGTH", t);
     } else if (pages_of(ui.scr) && knob < pages_of(ui.scr)[ui.page].n) {
         param_turn(&pages_of(ui.scr)[ui.page].p[knob], par_ptr(ui.scr, ui.page, knob), e);
     } else {
@@ -1745,6 +1857,7 @@ static void step_key_down(uint32_t k)
     int32_t s = step_of_key(k), b = black_of_key(k);
     if (s >= 0) {
         step_t *st = &pat[ui.pat][ui.trk][s];
+        undo_push(UK_STEP);                  /* this press and the knob turns while it is held are one level */
         st->on = (uint8_t)!st->on;
         if (st->on)
             audition(ui.trk, st);            /* hear what you put in */
@@ -1762,6 +1875,7 @@ static void step_key_down(uint32_t k)
     } else if (b == 9) {
         if (ui.clip_full) {
             uint32_t i;
+            undo_push(UK_STEP);
             for (i = 0; i < NSTEP; i++)
                 pat[ui.pat][ui.trk][i] = clip[i];
             app_say("PASTE", TRK_NAME[ui.trk]);
@@ -1770,6 +1884,7 @@ static void step_key_down(uint32_t k)
         }
     } else if (b == 10) {
         uint32_t i;
+        undo_push(UK_STEP);
         for (i = 0; i < NSTEP; i++)
             pat[ui.pat][ui.trk][i].on = 0;
         app_say("CLEAR", TRK_NAME[ui.trk]);
@@ -1815,20 +1930,28 @@ static void button_down(uint32_t k, uint32_t btn)
             ui.rec = (uint8_t)!ui.rec;
             app_say("REC", ui.rec ? "ARMED" : "OFF");
         }
-    } else if (k == B_SAVE) {
-        ui.scr = SC_SAVE;
-        ui.page = 0;
-        if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
-            set_dirty = 0;
-            app_say("SAVED", "");
-        } else {
-            app_say("SAVE", "FAILED");
-        }
+    } else if (k == B_SAVE) {                /* a tap saves when it is let go; held for HOLD_MS it undoes instead (see input) */
+        ui.save_dn = 1;
+        ui.save_fired = 0;
+        ui.save_t0 = plat_ms();
     }
 }
 
 static void button_up(uint32_t k)
 {
+    if (k == B_SAVE && ui.save_dn) {
+        ui.save_dn = 0;
+        if (!ui.save_fired) {                /* a tap */
+            ui.scr = SC_SAVE;
+            ui.page = 0;
+            if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
+                set_dirty = 0;
+                app_say("SAVED", "");
+            } else {
+                app_say("COULD NOT SAVE", "PRESS SAVE AGAIN");   /* (say what to do next) */
+            }
+        }
+    }
     if (k == B_PLAY && ui.play_dn) {
         ui.play_dn = 0;
         if (!ui.play_g) {
@@ -1842,14 +1965,8 @@ static void button_up(uint32_t k)
 static void encoder_turn(uint32_t k, int32_t e)
 {
     if (k == EN_SELECT) {
-        if (ui.scr == SC_HOME) {             /* HOME has no pages: SELECT picks the track */
+        if (ui.scr == SC_HOME || ui.scr == SC_STEP) {   /* these have no pages: SELECT picks the track (the length is on K2) */
             select_track((ui.trk + (e > 0 ? 1 : NTRK - 1)) % NTRK);
-        } else if (ui.scr == SC_STEP) {      /* SELECT sets this track's length: tracks of different lengths drift against each other */
-            uint8_t *ln = &plen[ui.pat][ui.trk];
-            char t[8];
-            *ln = (uint8_t)clamp((int32_t)*ln + e, 1, NSTEP);
-            int_text(*ln, t);
-            app_say("LENGTH", t);
         } else if (npages(ui.scr) > 1) {
             int32_t n = npages(ui.scr);
             ui.page = (uint8_t)((ui.page + (e > 0 ? 1 : n - 1)) % n);
@@ -1941,6 +2058,10 @@ static void input(void)
         else if (!(btn & bit) && (ui.btn & bit))
             button_up(k);
     }
+    if (ui.save_dn && !ui.save_fired && plat_ms() - ui.save_t0 >= HOLD_MS) {   /* SAVE held: undo, once per hold */
+        ui.save_fired = 1;
+        undo_pop();
+    }
     for (k = 0; k < NE; k++) {               /* an encoder turned */
         if ((e = plat_enc((int)k)) == 0)
             continue;
@@ -2014,13 +2135,22 @@ static void head(uint32_t now)
 {
     cv_rect(0, 0, 240, 28, C_PANEL);
     cv_rect(0, 28, 240, 1, C_RULE);
+    /* the mode mark is in the same corner of every screen and stays while a message is up (SPEC, Interface rules 4) */
+    text_r(232, 3, &FONT_XS, ui.mode ? "STEP MODE" : "PLAY MODE", ui.mode ? C_ORANGE : C_TEAL);
     if (now < ui.msg_until) {
-        int32_t x = cv_text(8, 4, &FONT_B, ui.msg[0], C_TEXT);
-        cv_text(x + 8, 4, &FONT_B, ui.msg[1], C_MUSTARD);
+        int32_t room = 232 - text_w(&FONT_XS, "STEP MODE") - 8 - 8;    /* from the left edge to the mark, with a gap */
+        const felucca_font_t *f = &FONT_B;
+        if (text_w(f, ui.msg[0]) + 8 + text_w(f, ui.msg[1]) > room)
+            f = &FONT_S;
+        if (text_w(f, ui.msg[0]) + 8 + text_w(f, ui.msg[1]) > room)
+            f = &FONT_XS;
+        {
+            int32_t x = cv_text(8, f == &FONT_XS ? 8 : 4, f, ui.msg[0], C_TEXT);
+            cv_text(x + 8, f == &FONT_XS ? 8 : 4, f, ui.msg[1], C_MUSTARD);
+        }
         return;
     }
     cv_text(8, 4, &FONT_B, APP_NAME, C_MUSTARD);
-    text_r(232, 3, &FONT_XS, ui.mode ? "STEP MODE" : "PLAY MODE", ui.mode ? C_ORANGE : C_TEAL);
     text_r(232, 15, &FONT_XS, ui.playing ? "RUNNING" : "STOPPED", ui.playing ? C_TEAL : C_MUTE);
     if (ui.rec)
         cv_text(112, 8, &FONT_XS, "REC", C_ORANGE);
@@ -2152,7 +2282,9 @@ static void draw_step(void)
                 note_name(st->note, t);
             else
                 t[0] = 0, text_cat(t, VAR_NAME[ui.trk][st->note < VAR_N[ui.trk] ? st->note : 0]);
-            text_c(x + 13, y + 4, &FONT_XS, t, C_BG);
+            text_c(x + 13, y + 2, &FONT_XS, t, C_BG);   /* three rows fit the cell: the name, the condition, the step number (y 2, 12, 22) */
+            if (st->cond)                    /* a conditional step says so in words (colour is never the only cue) */
+                text_c(x + 13, y + 12, &FONT_XS, COND_NAME[st->cond], C_BG);
         }
         int_text((int32_t)i + 1, t);
         cv_text(x + 3, y + 22, &FONT_XS, t, st->on ? C_BG : C_MUTE);
@@ -2168,6 +2300,8 @@ static void draw_step(void)
         for (i = 0; i < 4u; i++) {
             int32_t x = 4 + (int32_t)i * 58;
             const char *l = is_melodic(ui.trk) ? LBL_M[i] : LBL_D[i];
+            if (i == 2 && st->cond)
+                l = "CONDITION";
             if (i == 0) {
                 if (is_melodic(ui.trk))
                     note_name(st->note, t);
@@ -2176,8 +2310,13 @@ static void draw_step(void)
             } else if (i == 1)
                 int_text(st->vel, t);
             else if (i == 2) {
-                int_text(st->prob, t);
-                text_cat(t, "%");
+                if (st->cond) {
+                    t[0] = 0;
+                    text_cat(t, COND_NAME[st->cond]);
+                } else {
+                    int_text(st->prob, t);
+                    text_cat(t, "%");
+                }
             } else {
                 sint_text(st->micro, t);
                 text_cat(t, "%");
@@ -2187,30 +2326,27 @@ static void draw_step(void)
             text_c(x + 28, 154, &FONT_B, t, C_MUSTARD);
         }
     } else {
-        if (is_melodic(ui.trk)) {            /* the track's own settings: how long its notes are held (GATE, then TIE), and for CHORDS the chord of each step */
-            cv_rect(4, 134, 112, 40, C_PANEL);
+        /* the track's own settings, with nothing held: K1 is the note GATE (melodic tracks, not built yet) and K2 the LENGTH */
+        cv_rect(4, 134, 112, 40, C_PANEL);
+        if (is_melodic(ui.trk)) {
             text_c(60, 138, &FONT_XS, "GATE  K1", C_MUTE);
             text_c(60, 154, &FONT_B, "SOON", C_ORANGE);
-            cv_rect(120, 134, 116, 40, C_PANEL);
-            text_c(178, 138, &FONT_XS, ui.trk == 6u ? "CHORD OF A STEP" : "SELECT", C_MUTE);
-            if (ui.trk == 6u)
-                text_c(178, 154, &FONT_B, "SOON", C_ORANGE);
-            else {
-                int_text(plen[ui.pat][ui.trk], t);
-                text_cat(t, " STEPS");
-                text_c(178, 154, &FONT_B, t, C_MUSTARD);
-            }
         } else {
-            text_c(120, 136, &FONT_XS, "HOLD A STEP KEY AND TURN K1 TO K4", C_MUTE);
-            text_c(120, 150, &FONT_XS, "SELECT: LENGTH", C_RULE);
+            text_c(60, 138, &FONT_XS, "HOLD A STEP", C_MUTE);
+            text_c(60, 154, &FONT_XS, "K1 TO K4", C_MUTE);
         }
+        cv_rect(120, 134, 116, 40, C_PANEL);
+        text_c(178, 138, &FONT_XS, "LENGTH  K2", C_MUTE);
+        int_text(plen[ui.pat][ui.trk], t);
+        text_cat(t, " STEPS");
+        text_c(178, 154, &FONT_B, t, C_MUSTARD);
     }
     for (i = 0; i < NTRK; i++) {             /* the tracks: the black keys 1 to 8 */
         int32_t x = 4 + (int32_t)i * 29;
         cv_rect(x, 182, 27, 14, i == ui.trk ? TRK_COL[i] : C_PANEL);
         text_c(x + 13, 184, &FONT_XS, TRK_SHORT[i], i == ui.trk ? C_BG : C_MUTE);
     }
-    text_c(120, 202, &FONT_XS, "BLACK KEYS 1 TO 8: TRACK", C_MUTE);
+    text_c(120, 202, &FONT_XS, ui.held < 0 && ui.trk == 6u ? "BLACK KEYS 1 TO 8: TRACK   CHORD TYPE: SOON" : "BLACK KEYS 1 TO 8: TRACK", C_MUTE);
     text_c(120, 216, &FONT_XS, "9 COPY    10 PASTE    11 CLEAR", C_MUTE);
 }
 
@@ -2499,6 +2635,12 @@ int app_expect(const char *what, int *got)
         *got = st->prob;
     else if (!strcmp(what, "stepmicro"))
         *got = st->micro;
+    else if (!strcmp(what, "stepcond"))      /* the held step's condition, 0 none, 1..6 = 1:2 2:2 1:4 2:4 3:4 4:4 */
+        *got = st->cond;
+    else if (!strcmp(what, "stepon"))        /* is the held step on */
+        *got = st->on;
+    else if (!strcmp(what, "undo"))          /* levels of undo waiting */
+        *got = undo_n;
     else if (!strcmp(what, "preset"))        /* the selected melodic track's preset */
         *got = pre[ui.mtrk];
     else if (!strcmp(what, "wow"))           /* the four tape controls, and timing drift */

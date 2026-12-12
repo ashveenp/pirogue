@@ -1,6 +1,7 @@
 # Milestone 3: what to test before it is signed off
 
-Build under test: M3.9 (the stamp is at the top right of the emulator; hard-refresh with Ctrl+Shift+R if it is older).
+Build under test: M3.10 (the stamp is at the top right of the emulator; hard-refresh with Ctrl+Shift+R if it is older).
+M3.10 sounds exactly like M3.9 (the same output, checked); it only changes the interface, see section 10.
 Emulator: https://ashveenp.github.io/pirogue/emu/
 
 Tick each box. Anything that sounds wrong is a finding: note the track, preset and knob positions, and it becomes a small
@@ -8,7 +9,7 @@ fix before milestone 4 starts. Tracks are numbered 1 to 8 as on HOME: KICK, SNAR
 
 ## 1. Start-up and the starter beat
 
-- [ ] The stamp says M3.9. HOME shows 8 lanes (KICK, SNRE, HATS, PRC1, PRC2, BASS, CHRD, LEAD) and no knobs. K1 to K4 do nothing on HOME.
+- [ ] The stamp says M3.10. HOME shows 8 lanes (KICK, SNRE, HATS, PRC1, PRC2, BASS, CHRD, LEAD) and no knobs. K1 to K4 do nothing on HOME.
 - [ ] PLAY starts the starter beat exactly as in milestone 2: loose, dusty, 90 BPM, C minor bass, the pad, the three-note lead.
 - [ ] PLAY again stops it. Nothing keeps ringing.
 
@@ -77,7 +78,7 @@ On HOME, PRESET picks the pattern. Sounds belong to the track for now, so set th
 - [ ] Knobs are thick arcs with the value inside: empty at 0, full at 100, continuous from lower left. Unbuilt values are dim with an orange SOON tag.
 - [ ] GLO has four pages: TIME (TEMPO, SWING, TIMING DRIFT), TAPE, SCALE (all SOON), SYSTEM.
 - [ ] FX has three pages: SENDS, SETTINGS, PUNCH-IN. All SOON.
-- [ ] STEP mode (SEQ): white keys toggle steps 1 to 16; hold a step and turn K1 to K4 for note, velocity, probability and timing; SELECT sets the track length; black keys 1 to 8 pick the track; 9, 10, 11 copy, paste, clear.
+- [ ] STEP mode (SEQ): white keys toggle steps 1 to 16; hold a step and turn K1 to K4 for note, velocity, probability and timing; SELECT picks the track and K2 sets its length (nothing held); black keys 1 to 8 pick the track; 9, 10, 11 copy, paste, clear.
 - [ ] Drum steps: K1 picks the sound. PERC1 has RIM, CLAP, TOML, SHKR, TOMH. PERC2 has BELL, then STAT, WHIS, BEEP, DROP, which are silent and say SOON for now.
 - [ ] A melodic track in STEP mode with nothing held shows the GATE and chord panels, both SOON.
 - [ ] SAVE keeps only the octave and the LEAD track's preset.
@@ -86,6 +87,19 @@ On HOME, PRESET picks the pattern. Sounds belong to the track for now, so set th
 
 The real unit's CPU load, the real second-core speed-up, and the real second-core fault case. The one-core cap is a guess.
 The forum's V16 release notes (docs/PROGRESS.md) suggest the unit can run more voices than our caps, but nothing is measured.
+
+## 10. The new interface (M3.10)
+
+Select the KICK track in STEP mode (SEQ). Nothing here changes how anything sounds.
+
+- [ ] SELECT picks the track on the STEP screen. With no step held, K2 sets LENGTH and K1 says GATE SOON. Shorten a track and the cells past the end go dim.
+- [ ] The mode mark (PLAY MODE or STEP MODE, top right) is there on every screen, and stays while a message such as TRACK KICK or SAVED is showing.
+- [ ] Undo: toggle a few steps, then hold SAVE for about half a second: the last edit goes away and the header says UNDO KICK. Hold again for the one before. Six at most. A quick tap of SAVE saves and undoes nothing. Tell me if the half second feels too long or too short.
+- [ ] One gesture is one undo: hold a step key and turn its knobs, then undo once: the step is back as it was before you touched it.
+- [ ] Clear (black key 11) and paste (10) can be undone too.
+- [ ] Step conditions: hold a step, turn K3 down past 0%: CONDITION 1:2, 2:2, 1:4, 2:4, 3:4, 4:4. Turn back up and it returns to 0%. The cell shows the condition. Put 1:2 on a kick and play: it sounds on every other bar. 1:4 once in four bars, 4:4 only on the fourth.
+- [ ] Conditions with a track of another length: a 15-step track with 1:2 steps counts its own passes, so it drifts against the others.
+- [ ] Any screen where a message is long (for example after a failed save) stays readable beside the mode mark.
 
 ## Done when
 

@@ -45,11 +45,12 @@ rule carries its reason.
 2. Undo is six levels deep, on SAVE held (a tap of SAVE still opens the save confirmation). It covers step edits, copy,
    paste, clear, and track length. It does not cover sound knobs, tempo or the tape controls, which are easy to turn back
    by ear. Each level keeps only the one track that changed, so it costs almost no memory. The history is lost at
-   power-off. How to step back and forward through the levels is decided when it is built.
+   power-off. One gesture is one level: holding a step key and turning its knobs counts once, and so does a run of length
+   turns. Each hold of SAVE (about half a second) undoes one level. There is no redo in v1.
 3. Each encoder (the endless dials) means one kind of thing everywhere. ALGORITHM is the family of sound. PRESETS is what
    is inside the current thing: the preset on a parameter screen, the pattern on HOME. SELECT moves along the screen's
    list: the pages on a parameter screen, the tracks on HOME and on the STEP screen. Setting a track's length therefore
-   leaves SELECT and moves to a knob on the STEP screen. Reason: a beginner should not have to remember which screen
+   leaves SELECT and moves to K2 on the STEP screen. Reason: a beginner should not have to remember which screen
    changes what an encoder does.
 4. The mode of the keys is always visible. SEQ stays a plain toggle between PLAY and STEP (no hold-to-peek), and every
    screen shows a PLAY or STEP mark in the same corner.
@@ -177,7 +178,10 @@ Preset and kit names are original. No track titles or album names from any artis
 - Step conditions share the probability knob (K3 on a held step): the knob's range continues past 0 % into six exact
   conditions, 1:2, 2:2, 1:4, 2:4, 3:4 and 4:4. A step marked 2:4 plays only on the second of every four passes through its
   track. Each track counts its own passes, so conditions combine with the track lengths. Probability is random and
-  conditions are exact; together they make a short loop feel long.
+  conditions are exact; together they make a short loop feel long. A step has a probability or a condition, never both (a
+  condition means it always plays on its pass). Passes are counted from PLAY: a track's pass number is the steps played so
+  far divided by its length, so a pattern change does not restart the count. The knob counts every click: 5 % a click down
+  to 0 %, then one condition a click.
 - 16 patterns per project; a song is a chain of up to 64 pattern entries with repeat counts.
 - Tempo 40..160 BPM, default 90. Swing 50..75 %, default 58 %. Global timing drift 0..100 (default 10).
 - Scale setting (root and scale) for the keys and for note entry; LEAD and BASS can follow it.
@@ -226,7 +230,7 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | SELECT | move along the screen's list: pages on parameter screens, tracks on HOME and on the STEP screen | same |
 | ALGORITHM | the family: one row, EMBER (analog), then the FM shapes DEW, PEWTER, HAZE, RESIN, MOIRE; a track returns to the preset it last used in that family | same |
 | PRESETS | the five presets of the current family; on HOME: pattern | same |
-| KNOB 1..4 | the current page's parameters (HOME has no knobs; tempo and swing are on GLO, sends on FX) | per-step values while a step is held |
+| KNOB 1..4 | the current page's parameters (HOME has no knobs; tempo and swing are on GLO, sends on FX) | per-step values while a step is held; with nothing held, K1 is GATE (soon) and K2 the track's length |
 | MASTER | volume (platform) | same |
 
 Key velocity and pressure (`APP_TOUCH`) are used for the LIVE LEAD and for REC.
@@ -238,7 +242,7 @@ All 240 × 240, dark background, a faded 70s palette (warm browns, mustard, dust
 - **HOME:** PIROGUE, transport state, tempo, current pattern and song position, 8 track lanes as small step rows
   with the playhead (KICK, SNRE, HATS, PRC1, PRC2, BASS, CHRD, LEAD). Nothing else: no knobs on HOME.
 - **STEP:** the selected track's 16 steps large, with note or chord labels and probability shown as dimming; the
-  held step's values when editing. With nothing held, a melodic track shows its settings: GATE (K1) and, on CHORDS, the chord of a step. Both say SOON for now. The track's LENGTH (1..16) is on a knob here too, beside GATE, because SELECT no longer sets it; the knob is chosen when it is built.
+  held step's values when editing. With nothing held, a melodic track shows its settings: GATE (K1) and, on CHORDS, the chord of a step. Both say SOON for now. The track's LENGTH (1..16) is on K2, beside GATE on K1, because SELECT no longer sets it.
 - **TRACK SOUND (EDIT / SEL / ENV / LFO):** four pages in the order of the buttons (EDIT, TONE, ENV, LFO), four knobs each, and above them a selector bar: family (ALGORITHM) with arrows, preset (PRESETS) and five dots for its place among the five.
 - **FX:** three pages: SENDS, SETTINGS (tape, chorus, echo, reverb, drum crunch) and PUNCH-IN (TAPE STOP; later the throws and DUB).
 - **GLO:** four pages: TIME, TAPE (wow, flutter, filter, sat), SCALE, SYSTEM (MIDI channel, clock, cores, and the render load).
@@ -316,6 +320,9 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
   only; step conditions on the probability knob; FLAM as a snare variant (the percussion tracks have no spare slot yet);
   WOW and FILTER throws and DUB among the punch-in FX (a FLUTTER throw was considered and left out: FLUTTER's top is only
   about 6 cents at 7 Hz, so a throw would barely be heard); song end LOOP or ONCE, and REST.
+- Revision 3.10 built rule 2 to 4 and the conditions: SAVE held for half a second undoes one level (no redo), SELECT picks
+  tracks on the STEP screen and the length is K2, the PLAY or STEP mark stays visible while a message is up, and
+  conditions sit on K3 of a held step.
 - Considered and left out of v1: ratchets (rapid repeats inside one step), recording knob moves (automation), a piano roll,
   a song list per track, colour themes and a LARGE mode, a web editor, and Skiff's number of engines. Pirogue is one
   instrument with one sound, not a general tool.
@@ -340,7 +347,7 @@ Each milestone ends with the host tests passing, the emulator published, and doc
 5. **Chords, note length and the live lead:** the chord type per step (up to 4 voices), GATE and TIE per track, the SCALE page live
    (root, scale, follow, and the chord type a new step gets), the LIVE LEAD over playback, REC with real-time erase and TAKE, the PLAY-held panic, track mutes (PLAY held + black key), the one-core cap of 7. This is a large milestone; when it is planned it may be split in two.
 
-5b. **Editing aids:** undo (six levels, SAVE held), the PLAY or STEP mark on every screen, SELECT picking tracks on HOME and
+5b. **Editing aids (built in revision 3.10):** undo (six levels, SAVE held), the PLAY or STEP mark on every screen, SELECT picking tracks on HOME and
    STEP while track length moves to a knob, and step conditions on the probability knob.
 
 6. **Patterns keep their sounds:** each pattern stores its tracks' sounds and loads them at the bar line; the demo patterns 2 to 4 ship with

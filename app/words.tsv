@@ -82,7 +82,6 @@ SELECT: PAGE    K1 TO K4: VALUES	select turns the page, knobs one to four change
 K1 TO K4: VALUES	knobs one to four change the values
 BLACK KEYS 1 TO 8: TRACK	black keys one to eight pick the track
 9 COPY    10 PASTE    11 CLEAR	black keys nine copy, ten paste, eleven clear
-HOLD A STEP KEY AND TURN K1 TO K4	hold a step key and turn knobs one to four
 TONE	tone
 FILTER ENV	filter envelope
 RESONANCE	resonance
@@ -152,4 +151,14 @@ PUNCH-IN	punch in effects
 TAPE STOP	tape stop
 GATE	gate, how long a note is held
 GATE SOON	gate, not built yet
-CHORD OF A STEP	the chord of each step
+HOLD A STEP	hold a step key
+K1 TO K4	knobs one to four
+LENGTH  K2	length of the track, knob two
+CONDITION	condition, which passes the step plays on
+1:2	first of every two passes
+2:2	second of every two passes
+1:4	first of every four passes
+2:4	second of every four passes
+3:4	third of every four passes
+4:4	fourth of every four passes
+BLACK KEYS 1 TO 8: TRACK   CHORD TYPE: SOON	black keys one to eight pick the track, the chord type is not built yet
