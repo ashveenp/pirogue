@@ -9,7 +9,6 @@ STOPPED	transport stopped
 REC	record armed
 SOON	soon, not built yet
 AGE	age
-DRUM AGE	drum age
 SWING	swing
 ECHO	echo
 REVERB	reverb
@@ -139,3 +138,18 @@ SEASICK PAD	preset seasick pad, f m
 SYSTEM	system
 FAMILY	family
 DRUMS	drums
+PERC1	percussion one
+PERC2	percussion two
+PRC1	percussion one
+PRC2	percussion two
+LEAD	lead
+TOML	tom low
+TOMH	tom high
+STAT	static
+WHIS	whistle
+DROP	dropout
+PUNCH-IN	punch in effects
+TAPE STOP	tape stop
+GATE	gate, how long a note is held
+GATE SOON	gate, not built yet
+CHORD OF A STEP	the chord of each step

@@ -18,12 +18,12 @@ tapkey w1
 tapkey w5
 tapkey w9
 tapkey w13
-tapkey b4
+tapkey b5
 tapkey w0
 tapkey w3
 tapkey w7
 tapkey w10
-tapkey b6
+tapkey b7
 tap SEQ
 tap PLAY
 wait 1600
@@ -87,3 +87,20 @@ shot screen-fm.png
 tap SEL
 wait 1500
 shot screen-fm-tone.png
+# Revision 3.9: the STEP screen of a melodic track with nothing held (GATE and the chord of a step are not built yet), PERC2, the FX punch-in page, TIME with three knobs
+tap SEQ
+wait 30
+tapkey b6
+wait 100
+shot screen-step-chords.png
+tapkey b4
+wait 100
+shot screen-step-perc2.png
+tap SEQ
+tap FX
+turn SELECT 2
+wait 100
+shot screen-punchin.png
+tap GLO
+wait 100
+shot screen-time.png

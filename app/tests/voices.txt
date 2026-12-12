@@ -27,9 +27,9 @@ wait 30
 expect pattern 4
 tap SEQ
 wait 30
-tapkey b5
+tapkey b6
 wait 30
-expect track 5
+expect track 6
 tapkey w0
 tapkey w1
 tapkey w2
@@ -48,9 +48,9 @@ tapkey w14
 tapkey w15
 wait 30
 expect steps 16
-tapkey b4
+tapkey b5
 wait 30
-expect track 4
+expect track 5
 tapkey w0
 tapkey w2
 tapkey w4

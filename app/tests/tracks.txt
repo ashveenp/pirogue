@@ -1,0 +1,65 @@
+# Revision 3.9: eight tracks (five drum, three melodic), the PERC voices, the screens that changed.
+expect track 7
+listen
+# --- STEP mode, PERC2 (black key 5): the bell sounds, the noise snippets are silent until the drum milestone
+tap SEQ
+wait 30
+tapkey b4
+wait 30
+expect track 4
+key w1 down
+wait 30
+turn K1 1
+wait 30
+expect stepnote 1
+peakreset
+wait 1500
+expect peak_db_max -80
+turn K1 -1
+wait 30
+expect stepnote 0
+peakreset
+wait 1500
+expect peak_db_min -40
+key w1 up
+wait 30
+# --- PERC1 (black key 4): TOM HI is the fifth sound and it sounds
+tapkey b3
+wait 30
+expect track 3
+key w1 down
+wait 30
+turn K1 4
+wait 30
+expect stepnote 4
+peakreset
+wait 1500
+expect peak_db_min -40
+key w1 up
+wait 30
+# --- a melodic track in STEP mode with nothing held: K1 is GATE, not built yet
+tapkey b7
+wait 30
+expect track 7
+turn K1 1
+wait 30
+said GATE SOON
+tap SEQ
+wait 30
+# --- TIME has three knobs: the fourth turns nothing
+tap GLO
+wait 30
+expect page 0
+turn K3 1
+wait 30
+expect tdrift 15
+turn K4 1
+wait 30
+said SOON
+# --- FX has three pages, the last one PUNCH-IN
+tap FX
+wait 30
+turn SELECT 2
+wait 30
+expect page 2
+said PUNCH-IN

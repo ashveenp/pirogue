@@ -1,9 +1,9 @@
 # Pirogue, milestone 1 (Skeleton): every control, every screen, the voice. tools/build.py app --host, then
 #   app/build/host/pirogue_host app/tests/skeleton.txt app/build/host
 wait 600
-# --- boot: HOME, the MELODY track, the defaults
+# --- boot: HOME, the LEAD track, the defaults
 expect screen 0
-expect track 6
+expect track 7
 expect wow 50
 expect flutter 50
 expect filter 50
@@ -85,14 +85,11 @@ turn K2 -3
 wait 30
 expect tempo 90
 expect swing 58
-# --- SELECT on HOME picks the track; MELODY, CHORDS, ... wraps round
+# --- SELECT on HOME picks the track; LEAD, CHORDS, ... wraps round
 turn SELECT -1
 wait 30
-expect track 5
+expect track 6
 turn SELECT 2
-wait 30
-expect track 7
-turn SELECT 1
 wait 30
 expect track 0
 turn SELECT -1
@@ -100,9 +97,7 @@ wait 30
 expect track 7
 turn SELECT -1
 wait 30
-turn SELECT -1
-wait 30
-expect track 5
+expect track 6
 # --- PRESET on HOME is the pattern
 turn PRESET 2
 wait 30
@@ -167,12 +162,12 @@ turn K4 2
 wait 30
 expect snd10 48
 expect snd11 8
-# the MELODY track keeps its own
+# the LEAD track keeps its own
 turn SELECT 1
 tap HOME
 turn SELECT 1
 wait 30
-expect track 6
+expect track 7
 expect preset 0
 # --- transport: PLAY on release, REC arms, PLAY + REC is the tape stop
 tap PLAY
@@ -241,14 +236,14 @@ key w3 up
 tapkey b3
 wait 30
 expect track 3
-tapkey b6
+tapkey b7
 wait 30
-expect track 6
+expect track 7
 expect steps 4
 tapkey b8
-tapkey b4
+tapkey b5
 wait 30
-expect track 4
+expect track 5
 expect steps 0
 tapkey b9
 wait 30

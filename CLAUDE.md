@@ -4,8 +4,8 @@
 
 Pirogue is firmware for the M-VAVE FM-1 synthesizer: a sequencer-first groovebox built around one sound, warm, detuned,
 worn-out electronic music, where one global control (AGE) moves the whole mix from clean to a cassette found in a loft.
-It has 8 tracks (4 drums, 3 melodic, 1 texture) chained into songs, with the keys playing a lead line on top. Everything
-is synthesized, with no samples in v1.
+It has 8 tracks (5 drum tracks, 3 melodic) chained into songs, with the keys playing a lead line on top. Everything
+is synthesized, and there are no samples.
 
 `docs/SPEC.md` is the plan. `docs/PROGRESS.md` is the current state. Read both at the start of a session.
 

@@ -163,9 +163,23 @@ Patterns 2, 3 and 4 hold music now (pattern 5 on is empty). A track's sound belo
 
 Tests that wanted an empty pattern now use pattern 5. Build stamp M3.8.
 
-## Next: milestone 4 (Chords and the live lead)
+## Revision 3.9: the interface for the new design (docs and screens only, no new sound)
 
-Begin with a plan and wait for the go-ahead. Remember Ashveen's note on AGE (above about 80 is almost unusable): milestone 5 is where to fix it.
+The plan changed after Ashveen's review, and the screens now show it. What moved:
+
+- **Eight tracks:** KICK, SNARE, HATS, PERC1, PERC2, BASS, CHORDS, LEAD (MELODY was renamed LEAD, BROADCAST is gone, PERC is split). Drum voices are 5. PERC1: RIM, CLAP, TOM LO, SHKR, TOM HI. PERC2: BELL, STATIC, WHISTLE, BEEP, DROPOUT. The old sounds keep their numbers, so patterns 1 to 4 are as before, except that their bell hits moved to PERC2. TOM HI is the tom a fifth and a bit higher. STATIC, WHISTLE, BEEP and DROPOUT are silent until milestone 4.
+- **Starter beat:** unchanged to the sample (the output hash is the same).
+- **DRUM AGE is gone.** TIME has three knobs (TEMPO, SWING, TIMING DRIFT); TIMING DRIFT is now K3.
+- **FX has a third page, PUNCH-IN**, with TAPE STOP (SOON).
+- **STEP screen:** a melodic track with nothing held shows GATE (K1, SOON) and, on CHORDS, "chord of a step" (SOON).
+- **Not changed (milestone 5):** the voice pool still gives the lead track 2 voices and the one-core cap is still 6.
+- **Tests:** track numbers shifted in `skeleton`, `voices`, `cores1`, `screens`, `sequencer` and `basic`; a new `tracks.txt` covers PERC1, PERC2, GATE, TIME and PUNCH-IN. Docs: SPEC 0.4, new milestone list, CLAUDE.md, BOC_NOTES. Build stamp M3.9.
+
+The three demo patterns (revision 3.8) now use the new track order. Suggested sounds: BASS = track 6, CHORDS = 7, LEAD = 8.
+
+## Next: milestone 4 (Drums)
+
+Begin with a plan and wait for the go-ahead: PERC2's four noise snippets (static, whistle, beep, dropout) and anything else the five drum tracks need. Then 5 (chords, note length, live lead), 6 (arpeggiator), 7 (tape, small), 8 (effects with punch-in FX), 9 (storage and songs), 10 (content).
 
 ## Ashveen must do by hand
 

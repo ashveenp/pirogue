@@ -1,13 +1,13 @@
-# PIROGUE: specification (draft 0.3)
+# PIROGUE: specification (draft 0.4)
 
 ## What it is
 
 Pirogue is a sequencer-first groovebox for the M-VAVE FM-1, built around one sound: warm, slightly detuned,
 worn-out electronic music in the spirit of late-90s Scottish downtempo, the sound of educational films played from
-a tired projector. You program patterns on 8 tracks (4 drums, 3 melodic, 1 texture) and chain them into songs. While
+a tired projector. You program patterns on 8 tracks (5 drum tracks, 3 melodic) and chain them into songs. While
 a song plays, the keys can play a lead line on top. Degradation is the instrument's resting state, not an effect: four
 global tape controls (WOW, FLUTTER, FILTER, SAT) move the whole mix from a clean recording to a cassette found in a loft. Everything is
-synthesized; there are no samples in v1.
+synthesized.
 
 ## Platform and licence
 
@@ -39,20 +39,28 @@ synthesized; there are no samples in v1.
 | 1 | KICK | drum voice | 1 | long, soft, low |
 | 2 | SNARE | drum voice | 1 | mostly filtered noise, lots of room |
 | 3 | HATS | drum voice | 1 | closed and open share the voice (open cut by closed) |
-| 4 | PERC | drum voice | 1 | rim, clap, tom, shaker, bell (per-step choice) |
-| 5 | BASS | FM or analog | mono | from the shared pool, never stolen |
-| 6 | CHORDS | FM or analog | up to 4 | chord mode: one step = one voiced chord |
-| 7 | MELODY | FM or analog | up to 2 | bells, keys, leads |
-| 8 | BROADCAST | texture generator | 1 | synthesized found sound (see below) |
+| 4 | PERC1 | drum voice | 1 | rim, clap, tom low, shaker, tom high (per-step choice) |
+| 5 | PERC2 | drum voice | 1 | bell, then four short noise snippets: static, whistle, beep, dropout (per-step choice) |
+| 6 | BASS | FM or analog | mono | from the shared pool, never stolen |
+| 7 | CHORDS | FM or analog | up to 4 | each step holds a root and a chord type (a chord of up to 4 notes) |
+| 8 | LEAD | FM or analog | mono | bells, keys, leads |
 | L | LIVE LEAD | the selected track's | mono | the keys play the selected track's sound over playback (see below) |
 
-Melodic voices come from one pool of **8**: BASS 1, CHORDS 4, MELODY 2, LIVE LEAD 1. Each track has a fixed reserve,
-so no track steals from another. Drums and BROADCAST use their own light voices outside the pool.
+Melodic voices come from one pool of **8**: BASS 1, CHORDS 4, LEAD 1, LIVE LEAD 1 (the design; today the pool still gives the lead track 2, until milestone 5). Each track has a fixed reserve,
+so no track steals from another. The drums use their own light voices outside the pool.
 
 **The LIVE LEAD** has no sound of its own: the keys play the sound of whichever track is selected. On BASS, CHORDS
-or MELODY they play that track's preset, single notes, on the LIVE LEAD's reserved voice, so playing never cuts off
-the song. On a drum track the keys play that drum (pitched across the keyboard). On BROADCAST they play its current
-texture. REC records into the selected track.
+or LEAD they play that track's preset, single notes, on the LIVE LEAD's reserved voice, so playing never cuts off
+the song. On a drum track the keys play that drum (pitched across the keyboard). REC records into the selected track.
+
+**Sharing.** A drum track owns one voice and its steps pick a variant (the sounds a track shares, as PERC1 and PERC2
+do), so a track plays one sound at a time and drum voices never use the melodic pool. There are 5 drum voices.
+
+**Steps, not a piano roll.** Every track has 16 steps and its own length (1..16, so tracks drift against each other).
+A melodic step holds one note (CHORDS: a root and a chord type), a velocity, a probability and a timing offset. How long
+a note is held is the track's **GATE**: from a short value up to 16 steps, or **TIE**, where each note is held until the
+next one plays (on a mono track that is legato, and PORTAMENTO becomes audible). The gate is one setting per track, on the
+STEP screen. CHORDS keeps 4 voices at most; a chord of five notes drops its fifth. The one-core cap is 7 voices (BASS 1, CHORDS 4, LEAD 1, LIVE LEAD 1).
 
 ## Sound
 
@@ -64,9 +72,9 @@ texture. REC records into the selected track.
 - **Analog (oscillators, filter, envelopes), called EMBER**, ported from Felucca: detuned pads (two saw/pulse oscillators, low-pass
   filter, slow envelopes), thin monophonic leads with portamento, soft basses.
 - **Drums**, ported from Felucca's drum voices, tuned for soft, dull, heavy sounds.
-- **BROADCAST:** a small generator: test tones (sines at fixed frequencies), shortwave whistles (slowly swept sines
-  with noise), radio static (filtered noise with crackle), numbers-station beeps, a detuned music-box arpeggio. Each
-  step picks a texture and a pitch.
+- **Noise snippets (PERC2):** short one-shot sounds in the drum voice: static (filtered noise with crackle), a shortwave
+  whistle (a swept sine with noise), a numbers-station beep, a tape dropout (hiss that cuts out). With the bell they are
+  PERC2's five sounds. Long drones and held textures are not part of this design.
 
 ### Per-voice drift
 
@@ -84,9 +92,10 @@ Exact ranges are for the code to fix; every parameter maps to 0..127 for MIDI CC
 
 | Effect | Where | Cost note |
 | --- | --- | --- |
-| Tape | instrument bus (melodic tracks, LIVE LEAD, BROADCAST, effect returns), always on | wow and flutter (pitch wobble of the whole mix), saturation, a darkening low-pass; driven by the four tape controls. Occasional dropouts are a candidate fifth control |
-| Drum tape | drum bus, always on | the same stage, lighter: DRUM AGE is the fraction of the tape controls the drums get (not live yet; for now the drum bus follows FILTER in full) |
+| Tape | instrument bus (melodic tracks, LIVE LEAD, effect returns), always on | wow and flutter (pitch wobble of the whole mix), saturation, a darkening low-pass; driven by the four tape controls. Occasional dropouts are a candidate fifth control |
+| Drum tape | drum bus, always on | the drum bus follows FILTER in full and SAT acts on the whole mix; there is no separate drum fraction |
 | Drum crunch | drum bus | sample-rate and bit reduction, compression, low-pass; amount per kit |
+| Punch-in FX | whole mix, while a button is held | momentary effects; the first is TAPE STOP (the mix slows to a halt over about a second, then the transport stops: melodic voices sag in pitch, the drums slow and close their filter) |
 | Chorus | send | Juno-style, two modulated short delays |
 | Echo | send | mono, at half sample rate, each repeat darker and more worn; up to about 1 s (about 44 KB) |
 | Reverb | send | long and dark, feedback-delay network at reduced rate; the most expensive effect |
@@ -106,8 +115,7 @@ the hiss): that one control did too many things at once, and its top was almost 
 
 Each control keeps its own curve. Up to 60 the value is used as it is; above 60 it climbs half as fast, so 100 sounds like
 what the old AGE 80 did. At 0 the four are clean, in tune and full bandwidth. TIMING DRIFT (MORE page) is a plain control of
-its own and no longer depends on them. **DRUM AGE** (0..100 %, default 30 %) stays in the spec as the fraction of the four
-controls the drums get; it is not live yet (the drum bus follows FILTER in full, as the DUST kit was tuned that way).
+its own and no longer depends on them. There is no DRUM AGE (removed in revision 3.9): the drum bus follows FILTER in full, as the DUST kit was tuned that way.
 Drum crunch (the sampler character) is separate and set per kit.
 
 ### Sound library (v1 content)
@@ -115,7 +123,6 @@ Drum crunch (the sampler character) is separate and set per kit.
 - About 32 melodic presets in five families: PADS, LEADS, BELLS, KEYS, BASS.
 - 4 drum kits, each a full set of drum voice settings plus its crunch amount. Working names: DUST, BASEMENT,
   CASSETTE, SCHOOLROOM.
-- 8 BROADCAST textures.
 
 Preset and kit names are original. No track titles or album names from any artist.
 
@@ -126,11 +133,11 @@ Preset and kit names are original. No track titles or album names from any artis
   power), velocity, probability (0..100 %), micro-timing (-50..+50 % of a step), and for drums the sound variant.
 - 16 patterns per project; a song is a chain of up to 64 pattern entries with repeat counts.
 - Tempo 40..160 BPM, default 90. Swing 50..75 %, default 58 %. Global timing drift 0..100 (default 10).
-- Scale setting (root and scale) for the keys and for note entry; MELODY and BASS can follow it.
+- Scale setting (root and scale) for the keys and for note entry; LEAD and BASS can follow it.
 - Live recording (REC): notes played on the keys go into the selected melodic track, quantized to steps with
   micro-timing kept.
 - Clock: sample-counting in the render. MIDI clock in (follow) and out.
-- Tape stop: a gesture that slows the whole mix to a halt over about a second, then stops the transport.
+- Tape stop: a punch-in FX (see Effects) that slows the whole mix to a halt over about a second, then stops the transport.
 
 ## Controls
 
@@ -143,16 +150,16 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | OCT− / OCT+ | octave of the keys | octave for note entry |
 | OCT− + OCT+ held | left to fm1-base's reserved gestures | same |
 | PLAY | start / stop transport | same |
-| PLAY held + REC | tape stop | same |
+| PLAY held + REC | tape stop (a punch-in FX; the gesture may change when REC is built) | same |
 | REC | arm live recording to the selected track | same |
 | SEQ | to STEP mode | to PLAY mode |
 | HOME | home screen | home screen |
-| EDIT | the selected track's sound, first page (macros and level) | step edit page for the held step |
+| EDIT | the selected track's sound, first page (macros and level) | step edit page for the held step (the chord type of a CHORDS step lives here) |
 | SEL | the TONE page of the selected track's sound (the second page) | same |
 | ENV / LFO | envelope / drift and modulation of the selected track (the third and fourth pages) | same |
 | FX | effect sends and effect settings | same |
-| ARP | arpeggiator on the selected melodic track | same |
-| GLO | global: TIME (tempo, swing, DRUM AGE, timing drift), TAPE, SCALE (root, scale, follow, chord types), SYSTEM (MIDI, clock, cores, load) | same |
+| ARP | arpeggiator on the selected melodic track and the live keys (milestone 6) | same |
+| GLO | global: TIME (tempo, swing, timing drift), TAPE, SCALE (root, scale, follow, chord types), SYSTEM (MIDI, clock, cores, load) | same |
 | SAVE | save the project (confirm screen) | same |
 | SELECT | page / parameter group | same |
 | ALGORITHM | the family: one row, EMBER (analog), then the FM shapes DEW, PEWTER, HAZE, RESIN, MOIRE; a track returns to the preset it last used in that family | same |
@@ -167,11 +174,11 @@ Key velocity and pressure (`APP_TOUCH`) are used for the LIVE LEAD and for REC.
 All 240 × 240, dark background, a faded 70s palette (warm browns, mustard, dusty teal, faded orange), soft text.
 
 - **HOME:** PIROGUE, transport state, tempo, current pattern and song position, 8 track lanes as small step rows
-  with the playhead. Nothing else: no knobs on HOME.
+  with the playhead (KICK, SNRE, HATS, PRC1, PRC2, BASS, CHRD, LEAD). Nothing else: no knobs on HOME.
 - **STEP:** the selected track's 16 steps large, with note or chord labels and probability shown as dimming; the
-  held step's values when editing.
+  held step's values when editing. With nothing held, a melodic track shows its settings: GATE (K1) and, on CHORDS, the chord of a step. Both say SOON for now.
 - **TRACK SOUND (EDIT / SEL / ENV / LFO):** four pages in the order of the buttons (EDIT, TONE, ENV, LFO), four knobs each, and above them a selector bar: family (ALGORITHM) with arrows, preset (PRESETS) and five dots for its place among the five.
-- **FX:** sends and the settings of tape, chorus, echo, reverb, drum crunch.
+- **FX:** three pages: SENDS, SETTINGS (tape, chorus, echo, reverb, drum crunch) and PUNCH-IN (TAPE STOP).
 - **GLO:** four pages: TIME, TAPE (wow, flutter, filter, sat), SCALE, SYSTEM (MIDI channel, clock, cores, and the render load).
 - **Design principle:** never more than four pages on a screen, and pages follow the order of the buttons that open them.
 - **SONG:** the pattern chain, editable.
@@ -201,8 +208,8 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
   336 KB pool: the room for Pirogue is large.
 - Second core on (`cpu2 = true`, `cpu2_fallback = true`): the melodic voices are split between the two cores,
   effects on the first. The render must still work on one core (`plat_cpu2_set` failing), with fewer voices.
-- Melodic pool of 8 voices at once, drums and BROADCAST outside it.
-- If over budget: reverb quality drops first, then CHORDS goes to 3 voices.
+- Melodic pool of 8 voices at once (the design needs 7), the 5 drum voices outside it. The live lead already renders on the second core when there is one.
+- If over budget: reverb quality drops first, then CHORDS goes to 3 voices (a chord loses its fifth).
 - Real load can only be measured on the unit. Until then: the build's size and RAM checks, the host simulator's
   render timing, and listening in the emulator for dropouts.
 
@@ -218,17 +225,20 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 
 - 16 steps per pattern in v1.
 - The LIVE LEAD plays the selected track's sound.
-- Drums get a fraction of the tape controls (DRUM AGE, default 30 %; not live yet).
+- No DRUM AGE: the drum bus follows FILTER and SAT as they are (revision 3.9).
+- There is no TEXTURE or BROADCAST track and no piano roll (revision 3.9). Noise snippets live in PERC2; step lengths come from a per-track GATE with TIE.
+- Eight tracks: KICK, SNARE, HATS, PERC1, PERC2, BASS, CHORDS, LEAD. Drum tracks share a voice per track and pick a variant per step.
+- CHORDS: the chord type is set per step, up to 4 voices.
+- ARP is built (milestone 6), and TAPE STOP is a punch-in FX (milestone 8).
 - AGE is decomposed into four controls on a TAPE page (WOW, FLUTTER, FILTER, SAT); no master AGE knob, no hiss (decided with Ashveen, milestone 3.1).
 - Testing in the browser emulator only, no `.rfm1` build in v1.
 - The FM engine is written for Pirogue, not ported from Felucca: six operators, five named shapes (revision 3.6: measured, the 32 algorithms were only about 5 different sounds), each a wiring plus its own ratios, levels and ring times; FEEDBACK is a single knob.
-- On one core the melodic pool is capped at six voices (BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1).
+- On one core the melodic pool is capped at six voices (BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1) today. With LEAD at one voice and CHORDS at four, the design needs 7, and the cap becomes 7 in milestone 5 (a guess until someone measures a real unit).
 - A stolen voice is not faded; the envelope carries on, so there is no click.
 
 ## Out of scope for v1
 
-- Bring-your-own samples. Planned for v2, over USB with the companion services (no hardware mod), possibly the SD
-  card later. BROADCAST is designed as the track that will play them.
+- Samples of any kind: no import, no sample playback, and no design work toward them in this version.
 - Bluetooth, WiFi, the SD card, audio input (the FM-1 has none), the `.rfm1` build for host apps.
 - Installing on hardware, release signing, firmware hub listing.
 
@@ -239,11 +249,15 @@ Each milestone ends with the host tests passing, the emulator published, and doc
 1. **Skeleton:** the app renamed PIROGUE, every control wired to something visible, all screens drawn (unbuilt
    features say SOON), one analog voice playing from the keys.
 2. **Sequencer and drums:** the clock, 8 tracks, step entry, transport, swing, micro-timing, probability, patterns;
-   the four drum voices and one kit.
-3. **Melodic engines:** analog and FM with the 8-voice pool and per-track reserves, per-voice drift; the second core.
-4. **Chords and the live lead:** chord mode on CHORDS, scales, the LIVE LEAD over playback, REC.
-5. **Tape:** the master tape stage behind the four tape controls (the controls and their basic effect exist since 3.1), DRUM AGE live, dropouts if wanted.
-6. **Effects:** drum crunch, chorus, echo (with reverse), reverb.
-7. **BROADCAST:** the texture generator and its 8 textures.
-8. **Storage and songs:** projects, the song chain, MIDI in and clock, companion backup.
-9. **Content:** the presets, the 4 kits, a demo project, the manual.
+   the drum voices and one kit.
+3. **Melodic engines (done, revisions 3.0 to 3.9):** analog and FM with the 8-voice pool and per-track reserves, per-voice drift; the second core;
+   the four tape controls; six families of five presets; the eight-track interface (PERC1, PERC2, LEAD), with the unbuilt parts marked SOON.
+4. **Drums:** PERC2's four noise snippets (static, whistle, beep, dropout), and whatever else the five drum tracks need.
+5. **Chords, note length and the live lead:** the chord type per step (up to 4 voices), GATE and TIE per track, the SCALE page live
+   (root, scale, follow, and the chord type a new step gets), the LIVE LEAD over playback, REC, the one-core cap of 7.
+6. **Arpeggiator:** on the selected melodic track and the live keys.
+7. **Tape:** what is left of the master tape stage: dropouts as a possible fifth control, "powder" compression, grain.
+   Small; it may be folded into milestone 8.
+8. **Effects:** drum crunch, chorus, echo (with reverse), reverb, and the punch-in FX, starting with TAPE STOP.
+9. **Storage and songs:** projects, the song chain, MIDI in and clock, companion backup.
+10. **Content:** the presets, the 4 kits, a demo project, the manual.

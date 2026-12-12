@@ -11,7 +11,7 @@ turn K3 -10
 turn K4 -10
 turn SELECT -1
 wait 30
-turn K4 -2
+turn K3 -2
 wait 30
 tap HOME
 wait 30

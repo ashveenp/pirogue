@@ -9,7 +9,7 @@
 
 /* which build this is: a revision I bump by hand, and the moment the file was compiled (UTC, from the compiler's own
  * date and time, so every build target has it and every build differs). Shown on HOME and on the CPU page. */
-#define APP_REV "M3.8"
+#define APP_REV "M3.9"
 static void build_text(char *t)
 {
     static const char D[] = __DATE__, T[] = __TIME__;     /* "Dec 11 2026", "22:14:05" */
@@ -52,8 +52,8 @@ static uint8_t set_dirty;                /* changed since the last save: SAVE is
 #define NSND 20                          /* a melodic track's parameters: 16 for the sound (four pages), 4 for the sends */
 #define NG 19                            /* the global parameters */
 
-static const char *const TRK_NAME[NTRK] = {"KICK", "SNARE", "HATS", "PERC", "BASS", "CHORDS", "MELODY", "BROADCAST"};
-static const char *const TRK_SHORT[NTRK] = {"KICK", "SNRE", "HATS", "PERC", "BASS", "CHRD", "MELO", "BCST"};
+static const char *const TRK_NAME[NTRK] = {"KICK", "SNARE", "HATS", "PERC1", "PERC2", "BASS", "CHORDS", "LEAD"};
+static const char *const TRK_SHORT[NTRK] = {"KICK", "SNRE", "HATS", "PRC1", "PRC2", "BASS", "CHRD", "LEAD"};
 static const char *const ROOT_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const SCALE_NAME[8] = {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "MINOR PENT", "CHROMATIC"};
 static const char *const CLOCK_NAME[3] = {"OFF", "IN", "OUT"};
@@ -70,7 +70,7 @@ static const char *const CHORD_NAME[8] = {"MIN7", "MIN9", "MAJ7", "MAJ9", "SUS2"
 #define C_ORANGE RGB(206, 108, 60)
 #define C_TEAL RGB(84, 140, 136)
 static const uint16_t TRK_COL[NTRK] = {RGB(176, 106, 60), RGB(206, 108, 60), RGB(212, 162, 48), RGB(176, 110, 104),
-                                       RGB(84, 140, 136), RGB(116, 170, 150), RGB(150, 160, 96), RGB(160, 140, 190)};
+                                       RGB(160, 140, 190), RGB(84, 140, 136), RGB(116, 170, 150), RGB(150, 160, 96)};
 
 /* a parameter: its name, range, whether it already does something, and its words (enumerations) */
 typedef struct {
@@ -102,12 +102,13 @@ static const page_t SOUND_PG_FM[4] = {
 static const page_t DRUM_PG[1] = {
     {"DRUM", 4, {{"TUNE", 0, 127, 1, 0}, {"DECAY", 0, 127, 1, 0}, {"TONE", 0, 127, 1, 0}, {"LEVEL", 0, 127, 1, 0}}},
 };
-static const page_t FX_PG[2] = {
+static const page_t FX_PG[3] = {
     {"SENDS", 4, {{"CHORUS", 0, 127, 0, 0}, {"ECHO", 0, 127, 0, 0}, {"REVERB", 0, 127, 0, 0}, {"PAN", 0, 127, 0, 0}}},
     {"SETTINGS", 4, {{"DRUM CRUNCH", 0, 127, 0, 0}, {"CHORUS RATE", 0, 127, 0, 0}, {"ECHO TIME", 0, 127, 0, 0}, {"REVERB SIZE", 0, 127, 0, 0}}},
+    {"PUNCH-IN", 1, {{"TAPE STOP", 0, 127, 0, 0}}},   /* momentary effects played with a held button; the tape stop's time for now */
 };
 static const page_t GLO_PG[4] = {            /* never more than four pages on a screen */
-    {"TIME", 4, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"DRUM AGE", 0, 100, 0, 0}, {"TIMING DRIFT", 0, 100, 1, 0}}},
+    {"TIME", 3, {{"TEMPO", 40, 160, 1, 0}, {"SWING", 50, 75, 1, 0}, {"TIMING DRIFT", 0, 100, 1, 0}}},
     {"TAPE", 4, {{"WOW", 0, 100, 1, 0}, {"FLUTTER", 0, 100, 1, 0}, {"FILTER", 0, 100, 1, 0}, {"SAT", 0, 100, 1, 0}}},
     {"SCALE", 4, {{"ROOT", 0, 11, 0, ROOT_NAME}, {"SCALE", 0, 7, 0, SCALE_NAME}, {"FOLLOW", 0, 1, 0, ONOFF_NAME}, {"CHORD", 0, 7, 0, CHORD_NAME}}},
     {"SYSTEM", 3, {{"MIDI CHANNEL", 1, 16, 0, 0}, {"CLOCK", 0, 2, 0, CLOCK_NAME}, {"CORES", 1, 2, 1, 0}}},
@@ -115,7 +116,7 @@ static const page_t GLO_PG[4] = {            /* never more than four pages on a 
 
 enum { SC_HOME, SC_STEP, SC_SOUND, SC_FX, SC_GLO, SC_SONG, SC_SAVE, SC_ARP, NSC };
 static const char *const SCR_NAME[NSC] = {"HOME", "STEP", "SOUND", "FX", "GLOBAL", "SONG", "SAVE", "ARP"};
-static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 2, 4, 1, 1, 1};
+static const uint8_t SCR_PAGES[NSC] = {1, 1, 4, 3, 4, 1, 1, 1};
 enum { G_TEMPO, G_SWING, G_DAGE, G_WOW, G_FLUT, G_FILT, G_SAT, G_TDRIFT, G_MIDICH, G_CLOCK, G_FX0, G_ROOT = 14, G_SCALE,
        G_FOLLOW, G_CHORD, G_CORES };
 
@@ -308,7 +309,7 @@ static void preset_load(int32_t mt, int32_t p)
 
 static void steps_init(void)
 {
-    static const uint8_t DEF_NOTE[NTRK] = {0, 0, 0, 0, 36, 60, 72, 60};
+    static const uint8_t DEF_NOTE[NTRK] = {0, 0, 0, 0, 0, 36, 60, 72};
     uint32_t p, t, s;
     for (p = 0; p < NPAT; p++)
         for (t = 0; t < NTRK; t++)
@@ -332,41 +333,41 @@ static void steps_init(void)
             {0, 2, 0, 0, 92, 100, 0}, {0, 2, 2, 0, 58, 100, 10}, {0, 2, 4, 0, 82, 100, 0}, {0, 2, 6, 0, 56, 100, 12},
             {0, 2, 8, 0, 90, 100, 0}, {0, 2, 10, 0, 60, 100, 8}, {0, 2, 12, 0, 80, 100, 0}, {0, 2, 14, 0, 54, 90, 12},
             {0, 2, 15, 1, 66, 60, 0},
-            {0, 3, 11, 0, 80, 60, 0}, {0, 3, 13, 4, 70, 40, 0},
-            {0, 4, 0, 36, 100, 100, 0}, {0, 4, 7, 39, 90, 100, 0}, {0, 4, 10, 34, 96, 100, 0},
-            {0, 5, 0, 63, 80, 100, 0}, {0, 5, 8, 67, 70, 100, 0},
-            {0, 6, 3, 79, 84, 80, 0}, {0, 6, 10, 75, 76, 70, 0}, {0, 6, 14, 74, 70, 60, 0},
+            {0, 3, 11, 0, 80, 60, 0}, {0, 4, 13, 0, 70, 40, 0},
+            {0, 5, 0, 36, 100, 100, 0}, {0, 5, 7, 39, 90, 100, 0}, {0, 5, 10, 34, 96, 100, 0},
+            {0, 6, 0, 63, 80, 100, 0}, {0, 6, 8, 67, 70, 100, 0},
+            {0, 7, 3, 79, 84, 80, 0}, {0, 7, 10, 75, 76, 70, 0}, {0, 7, 14, 74, 70, 60, 0},
             /* pattern 2: bells and fifths. C minor; a ten-note melody across the whole bar; the chords are fifths (F and C, then E flat and B flat) */
             {1, 0, 0, 0, 100, 100, 0}, {1, 0, 9, 0, 84, 100, 6}, {1, 0, 14, 1, 70, 50, 0},
             {1, 1, 12, 0, 90, 100, 8}, {1, 1, 7, 1, 56, 40, 0},
             {1, 2, 2, 0, 60, 100, 8}, {1, 2, 6, 0, 60, 100, 8}, {1, 2, 10, 0, 60, 100, 8}, {1, 2, 14, 0, 60, 100, 8},
             {1, 2, 4, 0, 44, 70, 0}, {1, 2, 12, 0, 44, 70, 0}, {1, 2, 15, 1, 58, 40, 0},
             {1, 3, 5, 0, 64, 70, 0}, {1, 3, 13, 3, 50, 50, 0},
-            {1, 4, 0, 36, 96, 100, 0}, {1, 4, 8, 34, 88, 100, 0}, {1, 4, 12, 31, 84, 70, 0},
-            {1, 5, 0, 65, 70, 100, 0}, {1, 5, 1, 72, 62, 100, 6}, {1, 5, 8, 63, 70, 100, 0}, {1, 5, 9, 70, 60, 100, 6}, {1, 5, 12, 67, 52, 60, 0},
-            {1, 6, 0, 79, 84, 100, 0}, {1, 6, 2, 75, 70, 100, 0}, {1, 6, 3, 74, 66, 100, 0}, {1, 6, 5, 70, 72, 100, 0}, {1, 6, 6, 72, 62, 100, 0},
-            {1, 6, 8, 79, 86, 100, 0}, {1, 6, 10, 82, 70, 100, 0}, {1, 6, 11, 79, 62, 100, 0}, {1, 6, 13, 75, 70, 100, 0}, {1, 6, 14, 74, 58, 70, 0},
+            {1, 5, 0, 36, 96, 100, 0}, {1, 5, 8, 34, 88, 100, 0}, {1, 5, 12, 31, 84, 70, 0},
+            {1, 6, 0, 65, 70, 100, 0}, {1, 6, 1, 72, 62, 100, 6}, {1, 6, 8, 63, 70, 100, 0}, {1, 6, 9, 70, 60, 100, 6}, {1, 6, 12, 67, 52, 60, 0},
+            {1, 7, 0, 79, 84, 100, 0}, {1, 7, 2, 75, 70, 100, 0}, {1, 7, 3, 74, 66, 100, 0}, {1, 7, 5, 70, 72, 100, 0}, {1, 7, 6, 72, 62, 100, 0},
+            {1, 7, 8, 79, 86, 100, 0}, {1, 7, 10, 82, 70, 100, 0}, {1, 7, 11, 79, 62, 100, 0}, {1, 7, 13, 75, 70, 100, 0}, {1, 7, 14, 74, 58, 70, 0},
             /* pattern 3: sus chords and the 4-3-1 shape. G, then F: G sus4 and F sus2 spelled out slowly; a melody of fifteen steps against sixteen */
             {2, 0, 0, 0, 108, 100, 0}, {2, 0, 6, 0, 88, 100, 0}, {2, 0, 9, 0, 96, 100, 4},
             {2, 1, 4, 0, 100, 100, 6}, {2, 1, 12, 0, 104, 100, 8}, {2, 1, 10, 1, 50, 40, 0},
             {2, 2, 0, 0, 84, 100, 0}, {2, 2, 2, 0, 58, 100, 10}, {2, 2, 4, 0, 84, 100, 0}, {2, 2, 6, 0, 58, 100, 12},
             {2, 2, 8, 0, 84, 100, 0}, {2, 2, 10, 0, 58, 100, 10}, {2, 2, 12, 0, 84, 100, 0}, {2, 2, 14, 1, 70, 60, 12},
             {2, 3, 11, 1, 60, 50, 0}, {2, 3, 15, 2, 60, 40, 0},
-            {2, 4, 0, 43, 100, 100, 0}, {2, 4, 6, 43, 84, 100, 0}, {2, 4, 8, 41, 96, 100, 0}, {2, 4, 14, 41, 80, 70, 0},
-            {2, 5, 0, 67, 66, 100, 0}, {2, 5, 2, 72, 62, 100, 0}, {2, 5, 4, 74, 60, 100, 0},
-            {2, 5, 8, 65, 66, 100, 0}, {2, 5, 10, 67, 62, 100, 0}, {2, 5, 12, 72, 60, 100, 0},
-            {2, 6, 0, 77, 84, 100, 0}, {2, 6, 1, 76, 70, 100, 0}, {2, 6, 2, 72, 76, 100, 0},
-            {2, 6, 5, 75, 80, 100, 0}, {2, 6, 6, 74, 68, 100, 0}, {2, 6, 7, 70, 74, 100, 0},
-            {2, 6, 10, 72, 82, 100, 0}, {2, 6, 11, 71, 66, 100, 0}, {2, 6, 12, 67, 76, 100, 0}, {2, 6, 14, 77, 70, 60, 0},
+            {2, 5, 0, 43, 100, 100, 0}, {2, 5, 6, 43, 84, 100, 0}, {2, 5, 8, 41, 96, 100, 0}, {2, 5, 14, 41, 80, 70, 0},
+            {2, 6, 0, 67, 66, 100, 0}, {2, 6, 2, 72, 62, 100, 0}, {2, 6, 4, 74, 60, 100, 0},
+            {2, 6, 8, 65, 66, 100, 0}, {2, 6, 10, 67, 62, 100, 0}, {2, 6, 12, 72, 60, 100, 0},
+            {2, 7, 0, 77, 84, 100, 0}, {2, 7, 1, 76, 70, 100, 0}, {2, 7, 2, 72, 76, 100, 0},
+            {2, 7, 5, 75, 80, 100, 0}, {2, 7, 6, 74, 68, 100, 0}, {2, 7, 7, 70, 74, 100, 0},
+            {2, 7, 10, 72, 82, 100, 0}, {2, 7, 11, 71, 66, 100, 0}, {2, 7, 12, 67, 76, 100, 0}, {2, 7, 14, 77, 70, 60, 0},
             /* pattern 4: slow fifths and sixths. D and C; a seven-note bell riff that comes round twice, a sparse beat */
             {3, 0, 0, 0, 90, 100, 0}, {3, 0, 10, 0, 70, 70, 0},
             {3, 1, 12, 1, 60, 100, 6},
             {3, 2, 4, 0, 50, 80, 0}, {3, 2, 8, 0, 50, 80, 0}, {3, 2, 12, 0, 50, 80, 0}, {3, 2, 15, 1, 50, 30, 0},
-            {3, 3, 6, 4, 56, 60, 0}, {3, 3, 14, 0, 50, 50, 0},
-            {3, 4, 0, 38, 96, 100, 0}, {3, 4, 8, 36, 88, 100, 0}, {3, 4, 12, 41, 70, 60, 0},
-            {3, 5, 0, 62, 64, 100, 0}, {3, 5, 1, 71, 58, 100, 6}, {3, 5, 8, 60, 64, 100, 0}, {3, 5, 9, 69, 58, 100, 6}, {3, 5, 12, 67, 48, 50, 0},
-            {3, 6, 0, 74, 80, 100, 0}, {3, 6, 3, 77, 74, 100, 0}, {3, 6, 5, 72, 78, 100, 0},
-            {3, 6, 8, 74, 80, 100, 0}, {3, 6, 11, 77, 74, 100, 0}, {3, 6, 13, 79, 76, 100, 0}, {3, 6, 15, 72, 66, 50, 0},
+            {3, 4, 6, 0, 56, 60, 0}, {3, 3, 14, 0, 50, 50, 0},
+            {3, 5, 0, 38, 96, 100, 0}, {3, 5, 8, 36, 88, 100, 0}, {3, 5, 12, 41, 70, 60, 0},
+            {3, 6, 0, 62, 64, 100, 0}, {3, 6, 1, 71, 58, 100, 6}, {3, 6, 8, 60, 64, 100, 0}, {3, 6, 9, 69, 58, 100, 6}, {3, 6, 12, 67, 48, 50, 0},
+            {3, 7, 0, 74, 80, 100, 0}, {3, 7, 3, 77, 74, 100, 0}, {3, 7, 5, 72, 78, 100, 0},
+            {3, 7, 8, 74, 80, 100, 0}, {3, 7, 11, 77, 74, 100, 0}, {3, 7, 13, 79, 76, 100, 0}, {3, 7, 15, 72, 66, 50, 0},
         };
         for (s = 0; s < sizeof B / sizeof B[0]; s++) {
             step_t *st = &pat[B[s].p][B[s].t][B[s].s];
@@ -376,7 +377,7 @@ static void steps_init(void)
             st->prob = B[s].prob;
             st->micro = B[s].micro;
         }
-        plen[2][6] = 15;                     /* pattern 3's melody is one step short: it slides against the bar */
+        plen[2][7] = 15;                     /* pattern 3's melody is one step short: it slides against the bar */
     }
 }
 
@@ -400,7 +401,7 @@ static void globals_init(void)
  * from which chunk, the shared wobble), then the sound (the drums and voices 0 to 3 on this core, voices 4 to 7 on the
  * second core when it runs). */
 #define NVOICE 8
-#define NDRUM 4
+#define NDRUM 5
 #define CHUNK 32u                            /* samples between the clock's looks, the pitch and the filter's updates */
 #define NCH (APP_BLOCK / CHUNK)              /* chunks in a block */
 enum { R_BASS, R_CHORDS, R_MELODY, R_LEAD, NRES };   /* the reserves */
@@ -645,7 +646,7 @@ typedef struct {
     uint8_t var, on, hold;
 } dv_t;
 static dv_t dv[NDRUM];
-static uint8_t drum[NDRUM][4] = {{64, 70, 55, 110}, {64, 64, 50, 100}, {64, 60, 45, 90}, {64, 64, 60, 100}};   /* TUNE DECAY TONE LEVEL */
+static uint8_t drum[NDRUM][4] = {{64, 70, 55, 110}, {64, 64, 50, 100}, {64, 60, 45, 90}, {64, 64, 60, 100}, {64, 64, 60, 100}};   /* TUNE DECAY TONE LEVEL */
 static uint32_t drnd = 0x9E3779B9u;
 
 static float ex_coef(float ms) { return fm_exp2f(-1.442695f / (ms * 0.001f * 44100.0f)); }   /* per-sample factor of an exponential decay with this time constant */
@@ -665,17 +666,28 @@ static float dnoise(void)
 
 static void drum_trig(uint32_t t, uint32_t var, uint32_t vel)
 {
-    static const float LV[NDRUM] = {1.0f, 0.72f, 0.9f, 0.7f};
+    static const float LV[NDRUM] = {1.0f, 0.72f, 0.9f, 0.7f, 0.7f};
     dv_t *d = &dv[t];
     const uint8_t *p = drum[t];
     float tune = fm_exp2f(((float)p[0] - 64.0f) / 64.0f * 0.58f);       /* plus or minus seven semitones */
+    uint32_t pv = var;                       /* the sound inside the PERC code: PERC1 and PERC2 share it */
     float dec = 0.5f + (float)p[1] / 127.0f * 1.5f;
     float tone = (float)p[2] / 127.0f;
     float v = (float)vel / 127.0f;
     uint32_t i;
+    if (t == 3u && var == 4u) {              /* PERC1's TOM HI: the tom, a fifth and a bit higher */
+        pv = 2u;
+        tune *= 1.55f;
+    } else if (t == 4u) {                    /* PERC2: BELL is built; STATIC, WHISTLE, BEEP and DROPOUT are the drum milestone's, silent until then */
+        if (var != 0u) {
+            d->on = 0;
+            return;
+        }
+        pv = 4u;
+    }
     d->vel = 0.25f + 0.75f * v;
     d->lvl = (float)p[3] / 127.0f * LV[t];
-    d->var = (uint8_t)var;
+    d->var = (uint8_t)pv;
     d->on = 1;
     d->t = 0;
     d->hold = 0;
@@ -708,8 +720,8 @@ static void drum_trig(uint32_t t, uint32_t var, uint32_t vel)
         d->k1 = lp_coef(3600.0f * fm_exp2f(tone * 1.4f));
         d->k2 = lp_coef(2400.0f);
         break;
-    default:                                 /* PERC */
-        switch (var) {
+    default:                                 /* PERC1 and PERC2 */
+        switch (pv) {
         case 0:                              /* rim */
             d->f1 = 1480.0f * tune;
             d->kd = ex_coef(16.0f * dec);
@@ -934,8 +946,8 @@ static void fire(uint32_t t, uint32_t note, uint32_t vel)
             dq[dq_n].vel = (uint8_t)vel;
             dq_n++;
         }
-    } else if (t < 7u) {
-        voice_on((int32_t)note, vel, t - 4u, (int32_t)(step_samples() * GATE[t - 4u]), t - 4u);
+    } else if (t < NTRK) {
+        voice_on((int32_t)note, vel, t - NDRUM, (int32_t)(step_samples() * GATE[t - NDRUM]), t - NDRUM);
     }
 }
 
@@ -1179,7 +1191,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float wow1, wow2, wow3, flut, vib;            /* shared phases, in turns */
     static float db1l, db2l, db1r, db2r;                 /* the drum bus's filters */
-    static const float DPAN_L[NDRUM] = {1.0f, 0.95f, 0.75f, 1.0f}, DPAN_R[NDRUM] = {1.0f, 0.95f, 1.0f, 0.75f};
+    static const float DPAN_L[NDRUM] = {1.0f, 0.95f, 0.75f, 1.0f, 1.0f}, DPAN_R[NDRUM] = {1.0f, 0.95f, 1.0f, 0.75f, 0.75f};
     uint32_t t0 = plat_ticks24();
     uint32_t i, v, c, t, nch = n / CHUNK, qi = 0;
     int on2;
@@ -1452,10 +1464,12 @@ static int same_text(const char *a, const char *b)
     return *a == *b;
 }
 
-static int is_melodic(int32_t t) { return t >= 4 && t <= 6; }
-/* what each drum step's sound number means: KICK DEEP/SHORT, SNARE FULL/GHOST, HATS CLOSED/OPEN, PERC the five */
-static const uint8_t VAR_N[4] = {2, 2, 2, 5};
-static const char *const VAR_NAME[4][5] = {{"DEEP", "SHRT"}, {"FULL", "GHST"}, {"CLSD", "OPEN"}, {"RIM", "CLAP", "TOM", "SHKR", "BELL"}};
+static int is_melodic(int32_t t) { return t >= NDRUM && t < NTRK; }
+/* what each drum step's sound number means: KICK DEEP/SHORT, SNARE FULL/GHOST, HATS CLOSED/OPEN, PERC1 five (rim, clap, tom low, shaker, tom high),
+ * PERC2 five (bell, then four noise snippets that are not built yet) */
+static const uint8_t VAR_N[NDRUM] = {2, 2, 2, 5, 5};
+static const char *const VAR_NAME[NDRUM][5] = {{"DEEP", "SHRT"}, {"FULL", "GHST"}, {"CLSD", "OPEN"}, {"RIM", "CLAP", "TOML", "SHKR", "TOMH"},
+                                               {"BELL", "STAT", "WHIS", "BEEP", "DROP"}};
 static void audition(int32_t t, const step_t *st) { ev_push(EV_AUDITION, (uint32_t)t, st->note, st->vel); }
 
 void app_say(const char *a, const char *b)
@@ -1482,12 +1496,12 @@ void app_say(const char *a, const char *b)
 }
 
 /* the pages of the current screen, and a parameter's place and words */
-static int32_t npages(int32_t scr) { return (scr == SC_SOUND && ui.trk < 4) ? 1 : SCR_PAGES[scr]; }
+static int32_t npages(int32_t scr) { return (scr == SC_SOUND && ui.trk < NDRUM) ? 1 : SCR_PAGES[scr]; }
 static const page_t *pages_of(int32_t scr)
 {
     switch (scr) {
     case SC_SOUND:
-        return ui.trk < 4 ? DRUM_PG : eng[ui.mtrk] ? SOUND_PG_FM : SOUND_PG;
+        return ui.trk < NDRUM ? DRUM_PG : eng[ui.mtrk] ? SOUND_PG_FM : SOUND_PG;
     case SC_FX:
         return FX_PG;
     case SC_GLO:
@@ -1501,11 +1515,11 @@ static uint8_t *par_ptr(int32_t scr, int32_t pg, int32_t i)
 {
     switch (scr) {
     case SC_SOUND:
-        return ui.trk < 4 ? &drum[ui.trk][i] : &snd[ui.mtrk][SND_BLK[pg] * 4 + i];   /* pages EDIT, TONE, ENV, LFO are blocks 0, 3, 1, 2 of the sound */
+        return ui.trk < NDRUM ? &drum[ui.trk][i] : &snd[ui.mtrk][SND_BLK[pg] * 4 + i];   /* pages EDIT, TONE, ENV, LFO are blocks 0, 3, 1, 2 of the sound */
     case SC_FX:
-        return pg == 0 ? &snd[ui.mtrk][16 + i] : &g[G_FX0 + i];
+        return pg == 0 ? &snd[ui.mtrk][16 + i] : pg == 1 ? &g[G_FX0 + i] : &g[G_FX0];
     case SC_GLO:
-        return pg == 0 ? (i < 3 ? &g[G_TEMPO + i] : &g[G_TDRIFT]) : pg == 1 ? &g[G_WOW + i] : pg == 2 ? &g[G_ROOT + i] : (i < 2 ? &g[G_MIDICH + i] : &g[G_CORES]);
+        return pg == 0 ? (i < 2 ? &g[G_TEMPO + i] : &g[G_TDRIFT]) : pg == 1 ? &g[G_WOW + i] : pg == 2 ? &g[G_ROOT + i] : (i < 2 ? &g[G_MIDICH + i] : &g[G_CORES]);
     default:
         return 0;
     }
@@ -1546,7 +1560,7 @@ static void screen_text(char *t)             /* the whole screen in words, for a
         const page_t *pg = &pages_of(ui.scr)[ui.page];
         text_cat(t, pg->name);
         text_cat(t, ". ");
-        if (ui.scr == SC_SOUND && ui.trk >= 4) {          /* the family and the preset */
+        if (ui.scr == SC_SOUND && ui.trk >= NDRUM) {          /* the family and the preset */
             text_cat(t, FAMILY_NAME[pre[ui.mtrk] / 5]);
             text_cat(t, ". ");
             text_cat(t, PRESET[pre[ui.mtrk]].name);
@@ -1614,7 +1628,7 @@ static void select_track(int32_t t)
     if (ui.page >= npages(ui.scr))
         ui.page = 0;
     if (is_melodic(t)) {
-        ui.mtrk = (uint8_t)(t - 4);
+        ui.mtrk = (uint8_t)(t - NDRUM);
         play_mt = ui.mtrk;
         all_notes_off();
     }
@@ -1663,14 +1677,14 @@ static void step_turn(int32_t knob, int32_t e)   /* the held step, by K1..K4 */
     st->on = 1;
     ui.held_edit = 1;
     if (knob == 0) {
-        if (is_melodic(ui.trk) || ui.trk == 7) {
+        if (is_melodic(ui.trk)) {
             st->note = (uint8_t)clamp((int32_t)st->note + e, 24, 108);
             note_name(st->note, t);
             app_say("NOTE", t);
             audition(ui.trk, st);
-        } else if (ui.trk < 4) {
+        } else if (ui.trk < NDRUM) {
             st->note = (uint8_t)clamp((int32_t)st->note + e, 0, (int32_t)VAR_N[ui.trk] - 1);
-            app_say("SOUND", VAR_NAME[ui.trk][st->note]);
+            app_say("SOUND", ui.trk == 4u && st->note ? "SOON" : VAR_NAME[ui.trk][st->note]);
             audition(ui.trk, st);
         } else {
             st->note = 0;
@@ -1703,7 +1717,7 @@ static void knob_turn(int32_t knob, int32_t e)   /* K1..K4 */
     } else if (pages_of(ui.scr) && knob < pages_of(ui.scr)[ui.page].n) {
         param_turn(&pages_of(ui.scr)[ui.page].p[knob], par_ptr(ui.scr, ui.page, knob), e);
     } else {
-        app_say(ui.scr == SC_STEP ? "HOLD A STEP" : "SOON", "");
+        app_say(ui.scr == SC_STEP ? (is_melodic(ui.trk) && knob == 0 ? "GATE SOON" : "HOLD A STEP") : "SOON", "");
     }
 }
 
@@ -1846,7 +1860,7 @@ static void encoder_turn(uint32_t k, int32_t e)
         }
     } else if (k == EN_ALGO) {                   /* the family: EMBER, DEW, PEWTER, HAZE, RESIN, MOIRE (one row of six) */
         if (!is_melodic(ui.trk)) {
-            app_say("FAMILY", ui.trk < 4 ? "DRUMS" : "SOON");
+            app_say("FAMILY", ui.trk < NDRUM ? "DRUMS" : "SOON");
         } else {
             int32_t mt = ui.mtrk, pos = pre[mt] / 5, np = clamp(pos + e, 0, 5);
             if (np != pos)
@@ -1872,7 +1886,7 @@ static void encoder_turn(uint32_t k, int32_t e)
                 set_dirty = 1;
             }
             app_say("PRESET", PRESET[p].name);
-        } else if (ui.trk < 4) {
+        } else if (ui.trk < NDRUM) {
             app_say("KIT", "DUST");
         } else {
             app_say("KIT", "SOON");
@@ -2134,7 +2148,7 @@ static void draw_step(void)
             c = mix565(C_BG, C_RULE, 35);
         cv_rect(x, y, 26, 34, c);
         if (st->on) {
-            if (is_melodic(ui.trk) || ui.trk == 7)
+            if (is_melodic(ui.trk))
                 note_name(st->note, t);
             else
                 t[0] = 0, text_cat(t, VAR_NAME[ui.trk][st->note < VAR_N[ui.trk] ? st->note : 0]);
@@ -2153,9 +2167,9 @@ static void draw_step(void)
         static const char *const LBL_D[4] = {"SOUND", "VELOCITY", "PROBABILITY", "TIMING"};
         for (i = 0; i < 4u; i++) {
             int32_t x = 4 + (int32_t)i * 58;
-            const char *l = (is_melodic(ui.trk) || ui.trk == 7) ? LBL_M[i] : LBL_D[i];
+            const char *l = is_melodic(ui.trk) ? LBL_M[i] : LBL_D[i];
             if (i == 0) {
-                if (is_melodic(ui.trk) || ui.trk == 7)
+                if (is_melodic(ui.trk))
                     note_name(st->note, t);
                 else
                     t[0] = 0, text_cat(t, VAR_NAME[ui.trk][st->note < VAR_N[ui.trk] ? st->note : 0]);
@@ -2173,8 +2187,23 @@ static void draw_step(void)
             text_c(x + 28, 154, &FONT_B, t, C_MUSTARD);
         }
     } else {
-        text_c(120, 136, &FONT_XS, "HOLD A STEP KEY AND TURN K1 TO K4", C_MUTE);
-        text_c(120, 150, &FONT_XS, "SELECT: LENGTH", C_RULE);
+        if (is_melodic(ui.trk)) {            /* the track's own settings: how long its notes are held (GATE, then TIE), and for CHORDS the chord of each step */
+            cv_rect(4, 134, 112, 40, C_PANEL);
+            text_c(60, 138, &FONT_XS, "GATE  K1", C_MUTE);
+            text_c(60, 154, &FONT_B, "SOON", C_ORANGE);
+            cv_rect(120, 134, 116, 40, C_PANEL);
+            text_c(178, 138, &FONT_XS, ui.trk == 6u ? "CHORD OF A STEP" : "SELECT", C_MUTE);
+            if (ui.trk == 6u)
+                text_c(178, 154, &FONT_B, "SOON", C_ORANGE);
+            else {
+                int_text(plen[ui.pat][ui.trk], t);
+                text_cat(t, " STEPS");
+                text_c(178, 154, &FONT_B, t, C_MUSTARD);
+            }
+        } else {
+            text_c(120, 136, &FONT_XS, "HOLD A STEP KEY AND TURN K1 TO K4", C_MUTE);
+            text_c(120, 150, &FONT_XS, "SELECT: LENGTH", C_RULE);
+        }
     }
     for (i = 0; i < NTRK; i++) {             /* the tracks: the black keys 1 to 8 */
         int32_t x = 4 + (int32_t)i * 29;
@@ -2215,12 +2244,12 @@ static void draw_params(void)
         knob_word = 58;
     }
     if (ui.scr == SC_SOUND) {                /* the selector bar: family (ALGO), preset (PRESET) and where it sits among its five */
-        int32_t x, k, fam = ui.trk < 4 ? 0 : pre[ui.mtrk] / 5, slot = ui.trk < 4 ? 0 : pre[ui.mtrk] % 5;
+        int32_t x, k, fam = ui.trk < NDRUM ? 0 : pre[ui.mtrk] / 5, slot = ui.trk < NDRUM ? 0 : pre[ui.mtrk] % 5;
         t[0] = 0;
-        text_cat(t, TRK_NAME[ui.trk < 4 ? ui.trk : ui.mtrk + 4]);
-        text_r(232, 33, &FONT_XS, t, TRK_COL[ui.trk < 4 ? ui.trk : ui.mtrk + 4]);
+        text_cat(t, TRK_NAME[ui.trk]);
+        text_r(232, 33, &FONT_XS, t, TRK_COL[ui.trk]);
         cv_rect(8, 49, 224, 15, C_PANEL);
-        if (ui.trk < 4) {
+        if (ui.trk < NDRUM) {
             cv_text(14, 50, &FONT_XS, "DRUMS", C_MUTE);
             cv_text(100, 50, &FONT_XS, "DUST", C_MUSTARD);
         } else {
@@ -2239,10 +2268,10 @@ static void draw_params(void)
         knob_pitch = 66;
     } else if (ui.scr == SC_FX && ui.page == 0) {
         t[0] = 0;
-        text_cat(t, TRK_NAME[ui.mtrk + 4]);
+        text_cat(t, TRK_NAME[ui.mtrk + NDRUM]);
         text_cat(t, " ");
         text_cat(t, PRESET[pre[ui.mtrk]].name);
-        text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + 4]);
+        text_r(232, 36, &FONT_XS, t, TRK_COL[ui.mtrk + NDRUM]);
     }
     if (ui.scr == SC_GLO && ui.page == 3) {  /* SYSTEM: the fourth place holds what the render is doing, as the host or the unit measures it */
         uint32_t nv = 0, k;
@@ -2366,7 +2395,7 @@ void app_ui_init(void)
             u[i] = 0;
     }
     ui.mtrk = 2;
-    ui.trk = 6;
+    ui.trk = 7;
     ui.held = -1;
     ui.redraw = 1;
 }
