@@ -183,7 +183,7 @@ Nothing forces a change. Taken into the plan: the PLAY-held panic and real-time 
 
 ## Milestone 3 is not signed off yet
 
-Ashveen is still testing build M3.9 (families, presets, voice reserves, one core versus two, the four tape controls, patterns 1 to 4, the eight-track screens). Fix what he finds before starting milestone 4. Also open: he wants to talk through some general design principles first; record any decision in SPEC.md.
+Ashveen is still testing build M3.9 (families, presets, voice reserves, one core versus two, the four tape controls, patterns 1 to 4, the eight-track screens). Fix what he finds before starting milestone 4. The checklist is `docs/MILESTONE3_TESTS.md`. Also open: he wants to talk through some general design principles first; record any decision in SPEC.md.
 
 ## Next: milestone 4 (Drums)
 

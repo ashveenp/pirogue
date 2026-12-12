@@ -16,7 +16,7 @@ about sound or style must be made: presets, kits, the AGE curve, effects, defaul
 
 - `base/`: fm1-base (github.com/charlesvestal/fm1-base), a git submodule pinned to one commit. Its own submodule is `base/bsp`.
 - `app/`: Pirogue itself (started from `base/template/`): `app.c`, `app.h`, `fm1.toml`, `words.tsv`, `tests/`, `docs/`.
-- `docs/`: `SPEC.md`, `PROGRESS.md`, `BOC_NOTES.md`.
+- `docs/`: `SPEC.md`, `PROGRESS.md`, `BOC_NOTES.md`, `MILESTONE3_TESTS.md` (the listening checklist for milestone 3).
 - `scripts/`: `cloud_setup.sh` (installs the tools on a fresh machine), `publish_emulator.sh`.
 - `LICENSE` (GPL-3.0), `LICENSING.md` (third-party and ported code).
 
