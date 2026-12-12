@@ -183,7 +183,15 @@ Nothing forces a change. Taken into the plan: the PLAY-held panic and real-time 
 
 ## Milestone 3 is not signed off yet
 
-Ashveen is still testing build M3.9 (families, presets, voice reserves, one core versus two, the four tape controls, patterns 1 to 4, the eight-track screens). Fix what he finds before starting milestone 4. The checklist is `docs/MILESTONE3_TESTS.md`. Also open: he wants to talk through some general design principles first; record any decision in SPEC.md.
+Ashveen is still testing build M3.9 (families, presets, voice reserves, one core versus two, the four tape controls, patterns 1 to 4, the eight-track screens). Fix what he finds before starting milestone 4. The checklist is `docs/MILESTONE3_TESTS.md`. The design talk he wanted first took place on 12 December 2026 (see below).
+
+## Design talk, 12 December 2026: ideas taken from Skiff
+
+Ashveen and I went through Skiff's manual and design notes (github.com/illuminus5/skiff) and settled 16 points. Docs only, no code changed. Everything is written into SPEC.md (new Interface rules section, the controls table, sequencing, effects, what is stored, decisions, milestones) and CLAUDE.md's save rule was reworded.
+
+Where each lands: milestone 4 gets the snare's FLAM variant. Milestone 5 gets TAKE (notes only) and track mutes (PLAY held + black key, at the bar line), and may be split in two when planned. A new milestone 5b gets undo (six levels, SAVE held), the PLAY or STEP mark on every screen, SELECT picking tracks (track length moves to a knob) and step conditions on the probability knob. Milestone 9 gets the WOW and FILTER throws and DUB. Milestone 10 gets the session-restore slot, a format version on everything stored, song end LOOP or ONCE with REST, and the can't-undo dialogs. Milestone 11 gets the HOME-held help overlay. Rules that apply from now on: messages name the way out, and colour or lights are never the only signal.
+
+Noticed, not changed: CLAUDE.md's opening paragraph still describes one global AGE control, which the four tape controls replaced in revision 3.1.
 
 ## Next: milestone 4 (Drums)
 
