@@ -3,19 +3,19 @@
 ## What this is
 
 Pirogue is firmware for the M-VAVE FM-1 synthesizer: a sequencer-first groovebox built around one sound, warm, detuned,
-worn-out electronic music, where one global control (AGE) moves the whole mix from clean to a cassette found in a loft.
+worn-out electronic music, where four global tape controls (WOW, FLUTTER, FILTER, SAT) move the whole mix from clean to a cassette found in a loft.
 It has 8 tracks (5 drum tracks, 3 melodic) chained into songs, with the keys playing a lead line on top. Everything
 is synthesized, and there are no samples.
 
 `docs/SPEC.md` is the plan. `docs/PROGRESS.md` is the current state. Read both at the start of a session.
 
 `docs/BOC_NOTES.md` holds the notes on the Boards of Canada sound that guide Pirogue's taste. Read it whenever a decision
-about sound or style must be made: presets, kits, the AGE curve, effects, default settings, scales and chords, demo patterns.
+about sound or style must be made: presets, kits, the tape controls, effects, default settings, scales and chords, demo patterns.
 
 ## Layout
 
 - `base/`: fm1-base (github.com/charlesvestal/fm1-base), a git submodule pinned to one commit. Its own submodule is `base/bsp`.
-- `app/`: Pirogue itself (started from `base/template/`): `app.c`, `app.h`, `fm1.toml`, `words.tsv`, `tests/`, `docs/`.
+- `app/`: Pirogue itself (started from `base/template/`): `app.c`, `app.h`, `fm1.toml`, `words.tsv`, `tests/`, `docs/` (screenshots in `img/`; `MANUAL.md` there is still the template's manual until milestone 11).
 - `docs/`: `SPEC.md`, `PROGRESS.md`, `BOC_NOTES.md`, `MILESTONE3_TESTS.md` (the listening checklist for milestone 3).
 - `scripts/`: `cloud_setup.sh` (installs the tools on a fresh machine), `publish_emulator.sh`.
 - `LICENSE` (GPL-3.0), `LICENSING.md` (third-party and ported code).

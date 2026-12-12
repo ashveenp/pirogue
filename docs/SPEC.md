@@ -1,4 +1,4 @@
-# PIROGUE: specification (draft 0.5)
+# PIROGUE: specification (draft 0.6)
 
 ## What it is
 
@@ -15,7 +15,7 @@ synthesized.
   to one commit. The app lives in `app/`, started from a copy of `base/template/`.
 - The app's licence is **GPL-3.0-only** (`licence = "GPL-3.0-only"` in `app/fm1.toml`), so it may port code from
   Felucca (github.com/hugelton/Felucca, GPL-3.0-only): its FM, analog, drum, sequencer and effect code. Ported files
-  keep their copyright headers; LICENSING.md lists them. fm1-base's own files stay MPL-2.0.
+  keep their copyright headers; LICENSING.md lists them. So far nothing is ported: the FM, analog and drum voices are all written for Pirogue. fm1-base's own files stay MPL-2.0.
 - Name on the screen and in `fm1.toml`: `PIROGUE`. Its own `id_prefix` (not the template's `FM-1_11`).
 - No Bluetooth, no WiFi, no SD card (`ble = false`): the build then needs none of JieLi's closed libraries.
 - Development and verification happen in the host simulator and the browser emulator only. **Pirogue is not
@@ -63,6 +63,8 @@ rule carries its reason.
 8. Help on demand: HOME held shows what the four knobs, the three encoders and the keys do on the current screen and
    mode, and it goes away on release. It is built late (milestone 11), after the screens have settled.
 9. Everything stored carries a format version (see What is stored).
+10. Never more than four pages on a screen, and the pages follow the order of the buttons that open them (decided in
+   revision 3.7).
 
 ## Tracks
 
@@ -109,9 +111,9 @@ copy of the one before); a whole-pattern copy that takes the sounds with it (the
 - **FM (6 operators, five shapes)**, written for Pirogue: bells, music boxes, mallets, electric pianos, round
   basses, glassy leads. The shapes are DEW (small sweet tines), PEWTER (dull metal), HAZE (smeared sines), RESIN (thick, buzzy)
   and MOIRE (two voices beating).
-- **Analog (oscillators, filter, envelopes), called EMBER**, ported from Felucca: detuned pads (two saw/pulse oscillators, low-pass
+- **Analog (oscillators, filter, envelopes), called EMBER**, written for Pirogue: detuned pads (two saw/pulse oscillators, low-pass
   filter, slow envelopes), thin monophonic leads with portamento, soft basses.
-- **Drums**, ported from Felucca's drum voices, tuned for soft, dull, heavy sounds.
+- **Drums**, small voices written for Pirogue, tuned for soft, dull, heavy sounds.
 - **Noise snippets (PERC2):** short one-shot sounds in the drum voice: static (filtered noise with crackle), a shortwave
   whistle (a swept sine with noise), a numbers-station beep, a tape dropout (hiss that cuts out). With the bell they are
   PERC2's five sounds. Long drones and held textures are not part of this design.
@@ -154,13 +156,14 @@ the hiss): that one control did too many things at once, and its top was almost 
 | SAT | the mix is pushed into a soft clip: warmer, then crumblier |
 
 Each control keeps its own curve. Up to 60 the value is used as it is; above 60 it climbs half as fast, so 100 sounds like
-what the old AGE 80 did. At 0 the four are clean, in tune and full bandwidth. TIMING DRIFT (MORE page) is a plain control of
+what the old AGE 80 did. At 0 the four are clean, in tune and full bandwidth. TIMING DRIFT (GLO, TIME page) is a plain control of
 its own and no longer depends on them. There is no DRUM AGE (removed in revision 3.9): the drum bus follows FILTER in full, as the DUST kit was tuned that way.
 Drum crunch (the sampler character) is separate and set per kit.
 
 ### Sound library (v1 content)
 
-- About 32 melodic presets in five families: PADS, LEADS, BELLS, KEYS, BASS.
+- 30 melodic presets in six families of five (EMBER, DEW, PEWTER, HAZE, RESIN, MOIRE; revision 3.7). Most are
+  temporary and get replaced or tuned in milestone 11.
 - 4 drum kits, each a full set of drum voice settings plus its crunch amount. Working names: DUST, BASEMENT,
   CASSETTE, SCHOOLROOM.
 
@@ -207,6 +210,7 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | OCT− / OCT+ | octave of the keys | octave for note entry |
 | OCT− + OCT+ held | left to fm1-base's reserved gestures | same |
 | PLAY | start / stop transport | same |
+| PLAY held alone (about a second) | panic: stop and silence every sounding note (milestone 5) | same |
 | PLAY held + REC | tape stop (a punch-in FX; the gesture may change when REC is built) | same |
 | PLAY held + black key 1..8 | mute or unmute that track (at the next bar line) | same |
 | REC | arm live recording to the selected track | same |
@@ -216,7 +220,7 @@ Two modes: PLAY (keys play) and STEP (keys edit steps). SEQ toggles between them
 | SEL | the TONE page of the selected track's sound (the second page) | same |
 | ENV / LFO | envelope / drift and modulation of the selected track (the third and fourth pages) | same |
 | FX | effect sends and effect settings | same |
-| ARP | arpeggiator on the selected melodic track and the live keys (milestone 6) | same |
+| ARP | arpeggiator on the selected melodic track and the live keys (milestone 7) | same |
 | GLO | global: TIME (tempo, swing, timing drift), TAPE, SCALE (root, scale, follow, chord types), SYSTEM (MIDI, clock, cores, load) | same |
 | SAVE | tap: save the project (confirm screen). Held: undo (six levels) | same |
 | SELECT | move along the screen's list: pages on parameter screens, tracks on HOME and on the STEP screen | same |
@@ -236,11 +240,10 @@ All 240 × 240, dark background, a faded 70s palette (warm browns, mustard, dust
 - **STEP:** the selected track's 16 steps large, with note or chord labels and probability shown as dimming; the
   held step's values when editing. With nothing held, a melodic track shows its settings: GATE (K1) and, on CHORDS, the chord of a step. Both say SOON for now. The track's LENGTH (1..16) is on a knob here too, beside GATE, because SELECT no longer sets it; the knob is chosen when it is built.
 - **TRACK SOUND (EDIT / SEL / ENV / LFO):** four pages in the order of the buttons (EDIT, TONE, ENV, LFO), four knobs each, and above them a selector bar: family (ALGORITHM) with arrows, preset (PRESETS) and five dots for its place among the five.
-- **FX:** three pages: SENDS, SETTINGS (tape, chorus, echo, reverb, drum crunch) and PUNCH-IN (TAPE STOP).
+- **FX:** three pages: SENDS, SETTINGS (tape, chorus, echo, reverb, drum crunch) and PUNCH-IN (TAPE STOP; later the throws and DUB).
 - **GLO:** four pages: TIME, TAPE (wow, flutter, filter, sat), SCALE, SYSTEM (MIDI channel, clock, cores, and the render load).
-- **Design principle:** never more than four pages on a screen, and pages follow the order of the buttons that open them.
-- Every screen shows a PLAY or STEP mark in the same corner, so the mode of the keys is never in doubt.
-- HOME held shows a help overlay for the current screen (built late, milestone 11).
+- The Interface rules above apply to every screen: at most four pages, a PLAY or STEP mark in the same corner, and HOME
+  held for help.
 - **SONG:** the pattern chain, editable.
 - **SAVE / LOAD:** project slots.
 - **CPU:** the measured render load, reachable from GLO, for development.
@@ -253,7 +256,7 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
   v1 offers 4 project slots.
 - Settings: last project, MIDI settings.
 - Projects are listed in `APP_FILE_OBJS`, so the companion page can back them up to a computer and restore them.
-- Built-in presets, kits and textures are generated tables in flash, not store objects.
+- Built-in presets and kits are generated tables in flash, not store objects.
 - Projects are saved only on SAVE, never on knob turns.
 - Session restore: one separate slot holds where you were (patterns, sounds, global settings), not a named project. It is
   written only when the sequencer is stopped and has been quiet for about 2 seconds, at most about every 20 seconds, and
@@ -287,7 +290,7 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 
 - Host simulator scripts in `app/tests/` (fm1-base's format, as `base/template/tests/basic.txt`): every control on
   the controls table, every screen, saving across a power cycle, MIDI in and out, the sound.
-- Screenshots of every screen for the manual (`tests/screens.txt`).
+- Screenshots of every screen for the manual (`app/tests/screens.txt`).
 - The browser emulator (`tools/build.py app --web`) published to the repository's GitHub Pages after each
   milestone. This is where every listening test happens.
 
@@ -299,11 +302,11 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 - There is no TEXTURE or BROADCAST track and no piano roll (revision 3.9). Noise snippets live in PERC2; step lengths come from a per-track GATE with TIE.
 - Eight tracks: KICK, SNARE, HATS, PERC1, PERC2, BASS, CHORDS, LEAD. Drum tracks share a voice per track and pick a variant per step.
 - CHORDS: the chord type is set per step, up to 4 voices.
-- ARP is built (milestone 7), TAPE STOP is a punch-in FX (milestone 9), and patterns keep their sounds (milestone 6).
+- The arpeggiator comes in milestone 7, TAPE STOP is a punch-in FX in milestone 9, and patterns keep their sounds in milestone 6.
 - AGE is decomposed into four controls on a TAPE page (WOW, FLUTTER, FILTER, SAT); no master AGE knob, no hiss (decided with Ashveen, milestone 3.1).
 - Testing in the browser emulator only, no `.rfm1` build in v1.
 - The FM engine is written for Pirogue, not ported from Felucca: six operators, five named shapes (revision 3.6: measured, the 32 algorithms were only about 5 different sounds), each a wiring plus its own ratios, levels and ring times; FEEDBACK is a single knob.
-- On one core the melodic pool is capped at six voices (BASS 1, CHORDS 3, MELODY 1, LIVE LEAD 1) today. With LEAD at one voice and CHORDS at four, the design needs 7, and the cap becomes 7 in milestone 5 (a guess until someone measures a real unit).
+- On one core the melodic pool is capped at six voices (BASS 1, CHORDS 3, LEAD 1, LIVE LEAD 1) today. With LEAD at one voice and CHORDS at four, the design needs 7, and the cap becomes 7 in milestone 5 (a guess until someone measures a real unit).
 - A stolen voice is not faded; the envelope carries on, so there is no click.
 - Interface rules (12 December 2026, see Interface rules): undo on SAVE held; instant when undoable and a cancel-by-default
   dialog when not; ALGORITHM = family, PRESETS = what is inside, SELECT = move along the list; a PLAY or STEP mark on every
@@ -331,11 +334,12 @@ Each milestone ends with the host tests passing, the emulator published, and doc
    features say SOON), one analog voice playing from the keys.
 2. **Sequencer and drums:** the clock, 8 tracks, step entry, transport, swing, micro-timing, probability, patterns;
    the drum voices and one kit.
-3. **Melodic engines (done, revisions 3.0 to 3.9):** analog and FM with the 8-voice pool and per-track reserves, per-voice drift; the second core;
+3. **Melodic engines (built through revision 3.9, awaiting Ashveen's sign-off):** analog and FM with the 8-voice pool and per-track reserves, per-voice drift; the second core;
    the four tape controls; six families of five presets; the eight-track interface (PERC1, PERC2, LEAD), with the unbuilt parts marked SOON.
 4. **Drums:** PERC2's four noise snippets (static, whistle, beep, dropout), the snare's FLAM variant, and whatever else the five drum tracks need.
 5. **Chords, note length and the live lead:** the chord type per step (up to 4 voices), GATE and TIE per track, the SCALE page live
    (root, scale, follow, and the chord type a new step gets), the LIVE LEAD over playback, REC with real-time erase and TAKE, the PLAY-held panic, track mutes (PLAY held + black key), the one-core cap of 7. This is a large milestone; when it is planned it may be split in two.
+
 5b. **Editing aids:** undo (six levels, SAVE held), the PLAY or STEP mark on every screen, SELECT picking tracks on HOME and
    STEP while track length moves to a knob, and step conditions on the probability knob.
 

@@ -191,7 +191,7 @@ Ashveen and I went through Skiff's manual and design notes (github.com/illuminus
 
 Where each lands: milestone 4 gets the snare's FLAM variant. Milestone 5 gets TAKE (notes only) and track mutes (PLAY held + black key, at the bar line), and may be split in two when planned. A new milestone 5b gets undo (six levels, SAVE held), the PLAY or STEP mark on every screen, SELECT picking tracks (track length moves to a knob) and step conditions on the probability knob. Milestone 9 gets the WOW and FILTER throws and DUB. Milestone 10 gets the session-restore slot, a format version on everything stored, song end LOOP or ONCE with REST, and the can't-undo dialogs. Milestone 11 gets the HOME-held help overlay. Rules that apply from now on: messages name the way out, and colour or lights are never the only signal.
 
-Noticed, not changed: CLAUDE.md's opening paragraph still describes one global AGE control, which the four tape controls replaced in revision 3.1.
+Housekeeping, 12 December 2026: SPEC 0.6 and CLAUDE.md were checked against the build and brought up to date (AGE wording, the claim that EMBER and the drums were ported from Felucca, preset counts, stale page and milestone references).
 
 ## Next: milestone 4 (Drums)
 
