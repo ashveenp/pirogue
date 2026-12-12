@@ -181,6 +181,10 @@ The three demo patterns (revision 3.8) now use the new track order. Suggested so
 
 Nothing forces a change. Taken into the plan: the PLAY-held panic and real-time erase (milestone 5), CC7 relative to MASTER and careful flash saves (milestone 9). Also worth knowing: stock V16 runs 20 FM voices across 8 parts, so our caps (6 or 7 voices, 5 drums) are probably cautious, but nothing is measured; users report clicks on fast-attack FM sounds (watch MUSIC BOX and LOFT EP when notes overlap), and several ask for patterns that remember their sounds (not built).
 
+## Milestone 3 is not signed off yet
+
+Ashveen is still testing build M3.9 (families, presets, voice reserves, one core versus two, the four tape controls, patterns 1 to 4, the eight-track screens). Fix what he finds before starting milestone 4. Also open: he wants to talk through some general design principles first; record any decision in SPEC.md.
+
 ## Next: milestone 4 (Drums)
 
 Begin with a plan and wait for the go-ahead: PERC2's four noise snippets (static, whistle, beep, dropout) and anything else the five drum tracks need. Then 5 (chords, note length, live lead), 6 (patterns keep their sounds), 7 (arpeggiator), 8 (tape, small), 9 (effects with punch-in FX), 10 (storage and songs), 11 (content).
