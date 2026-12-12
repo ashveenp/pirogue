@@ -45,6 +45,7 @@ The emulator is at https://ashveenp.github.io/pirogue/emu/ once GitHub Pages is 
 - The render must work on one core and on two (`plat_cpu2_set` can fail; `cpu2_fallback = true`).
 - Projects are saved only on SAVE, never on knob turns. The one exception is the session-restore slot (SPEC, What is stored), written only when the sequencer is stopped and quiet, with every write checked.
 - Follow the interface rules in `docs/SPEC.md` (Interface rules) on every screen and control.
+- When a design decision is settled with Ashveen, write it into `docs/SPEC.md` straight away, then commit and push it. Do not leave a decision only in the conversation.
 - `app/tests/basic.txt` was adapted once for Pirogue (name, no Bluetooth), with Ashveen's agreement.
 - Do not edit the template's tests or code to make something pass without asking, unless the change follows directly from a Pirogue decision.
 - Commit on the session's branch; push; do not open a pull request unless asked.
