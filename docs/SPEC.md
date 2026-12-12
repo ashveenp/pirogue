@@ -135,7 +135,9 @@ Preset and kit names are original. No track titles or album names from any artis
 - Tempo 40..160 BPM, default 90. Swing 50..75 %, default 58 %. Global timing drift 0..100 (default 10).
 - Scale setting (root and scale) for the keys and for note entry; LEAD and BASS can follow it.
 - Live recording (REC): notes played on the keys go into the selected melodic track, quantized to steps with
-  micro-timing kept.
+  micro-timing kept. **Real-time erase** while recording: hold a key and press a button (to be chosen), and that note is removed at the playhead's step.
+- **Panic:** holding PLAY alone for about a second stops the transport and clears every sounding note, as on the stock firmware
+  (V16 does the same on PLAY/STOP). Tape stop stays on PLAY held + REC.
 - Clock: sample-counting in the render. MIDI clock in (follow) and out.
 - Tape stop: a punch-in FX (see Effects) that slows the whole mix to a halt over about a second, then stops the transport.
 
@@ -200,6 +202,8 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 
 - In (USB and TRS): notes to the selected track (as the keys) on one channel, to tracks on per-track channels (off by default); CC to
   track parameters and the tape controls; clock and start / stop.
+- **CC7 (volume) never bypasses the MASTER knob:** it scales the level relative to where the knob is, so a stray CC7 cannot make the
+  output jump (the stock V16 firmware does, and users complain). CC11 (expression) is welcome later; CC121 resets only expression.
 - Out (USB): clock and start / stop; optionally the LIVE LEAD's notes.
 
 ## Budgets
@@ -254,10 +258,10 @@ Each milestone ends with the host tests passing, the emulator published, and doc
    the four tape controls; six families of five presets; the eight-track interface (PERC1, PERC2, LEAD), with the unbuilt parts marked SOON.
 4. **Drums:** PERC2's four noise snippets (static, whistle, beep, dropout), and whatever else the five drum tracks need.
 5. **Chords, note length and the live lead:** the chord type per step (up to 4 voices), GATE and TIE per track, the SCALE page live
-   (root, scale, follow, and the chord type a new step gets), the LIVE LEAD over playback, REC, the one-core cap of 7.
+   (root, scale, follow, and the chord type a new step gets), the LIVE LEAD over playback, REC with real-time erase, the PLAY-held panic, the one-core cap of 7.
 6. **Arpeggiator:** on the selected melodic track and the live keys.
 7. **Tape:** what is left of the master tape stage: dropouts as a possible fifth control, "powder" compression, grain.
    Small; it may be folded into milestone 8.
 8. **Effects:** drum crunch, chorus, echo (with reverse), reverb, and the punch-in FX, starting with TAPE STOP.
-9. **Storage and songs:** projects, the song chain, MIDI in and clock, companion backup.
+9. **Storage and songs:** projects, the song chain, MIDI in and clock (CC7 relative to MASTER), companion backup. Saving to flash can fail on some units (stock V16 reports): check every write, show a clear error, never leave a half-written project.
 10. **Content:** the presets, the 4 kits, a demo project, the manual.

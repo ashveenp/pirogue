@@ -177,6 +177,10 @@ The plan changed after Ashveen's review, and the screens now show it. What moved
 
 The three demo patterns (revision 3.8) now use the new track order. Suggested sounds: BASS = track 6, CHORDS = 7, LEAD = 8.
 
+## Notes from the M-VAVE forum (V16 release notes, read 12 December 2026)
+
+Nothing forces a change. Taken into the plan: the PLAY-held panic and real-time erase (milestone 5), CC7 relative to MASTER and careful flash saves (milestone 9). Also worth knowing: stock V16 runs 20 FM voices across 8 parts, so our caps (6 or 7 voices, 5 drums) are probably cautious, but nothing is measured; users report clicks on fast-attack FM sounds (watch MUSIC BOX and LOFT EP when notes overlap), and several ask for patterns that remember their sounds (not built).
+
 ## Next: milestone 4 (Drums)
 
 Begin with a plan and wait for the go-ahead: PERC2's four noise snippets (static, whistle, beep, dropout) and anything else the five drum tracks need. Then 5 (chords, note length, live lead), 6 (arpeggiator), 7 (tape, small), 8 (effects with punch-in FX), 9 (storage and songs), 10 (content).
