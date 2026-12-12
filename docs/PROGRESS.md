@@ -183,7 +183,7 @@ Nothing forces a change. Taken into the plan: the PLAY-held panic and real-time 
 
 ## Next: milestone 4 (Drums)
 
-Begin with a plan and wait for the go-ahead: PERC2's four noise snippets (static, whistle, beep, dropout) and anything else the five drum tracks need. Then 5 (chords, note length, live lead), 6 (arpeggiator), 7 (tape, small), 8 (effects with punch-in FX), 9 (storage and songs), 10 (content).
+Begin with a plan and wait for the go-ahead: PERC2's four noise snippets (static, whistle, beep, dropout) and anything else the five drum tracks need. Then 5 (chords, note length, live lead), 6 (patterns keep their sounds), 7 (arpeggiator), 8 (tape, small), 9 (effects with punch-in FX), 10 (storage and songs), 11 (content).
 
 ## Ashveen must do by hand
 

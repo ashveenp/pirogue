@@ -62,6 +62,14 @@ a note is held is the track's **GATE**: from a short value up to 16 steps, or **
 next one plays (on a mono track that is legato, and PORTAMENTO becomes audible). The gate is one setting per track, on the
 STEP screen. CHORDS keeps 4 voices at most; a chord of five notes drops its fifth. The one-core cap is 7 voices (BASS 1, CHORDS 4, LEAD 1, LIVE LEAD 1).
 
+**Patterns keep their sounds.** A song is an ordered list of patterns, so each pattern stores the sound of every track:
+for BASS, CHORDS and LEAD the family, preset and all sound knobs (the four pages and the sends); for each drum track
+TUNE, DECAY, TONE and LEVEL. A pattern change waits for the bar line, and the new pattern's sounds take over at the same
+moment. Turning a sound knob edits only the pattern you are in. Global, never per pattern: tempo, swing, timing drift and the four
+tape controls (the cassette is one machine), and the one-core cap. Open points, decided when it is built: whether a ringing
+note changes timbre at the bar line or is allowed to finish in its old sound; how a new pattern starts (the default sounds, or a
+copy of the one before); a whole-pattern copy that takes the sounds with it (the black-key copy and paste work on one track's steps); whether scale and root are per pattern.
+
 ## Sound
 
 ### Engines
@@ -233,7 +241,7 @@ The screen reader's words (`words.tsv`) are kept up to date with the screens.
 - There is no TEXTURE or BROADCAST track and no piano roll (revision 3.9). Noise snippets live in PERC2; step lengths come from a per-track GATE with TIE.
 - Eight tracks: KICK, SNARE, HATS, PERC1, PERC2, BASS, CHORDS, LEAD. Drum tracks share a voice per track and pick a variant per step.
 - CHORDS: the chord type is set per step, up to 4 voices.
-- ARP is built (milestone 6), and TAPE STOP is a punch-in FX (milestone 8).
+- ARP is built (milestone 7), TAPE STOP is a punch-in FX (milestone 9), and patterns keep their sounds (milestone 6).
 - AGE is decomposed into four controls on a TAPE page (WOW, FLUTTER, FILTER, SAT); no master AGE knob, no hiss (decided with Ashveen, milestone 3.1).
 - Testing in the browser emulator only, no `.rfm1` build in v1.
 - The FM engine is written for Pirogue, not ported from Felucca: six operators, five named shapes (revision 3.6: measured, the 32 algorithms were only about 5 different sounds), each a wiring plus its own ratios, levels and ring times; FEEDBACK is a single knob.
@@ -259,9 +267,11 @@ Each milestone ends with the host tests passing, the emulator published, and doc
 4. **Drums:** PERC2's four noise snippets (static, whistle, beep, dropout), and whatever else the five drum tracks need.
 5. **Chords, note length and the live lead:** the chord type per step (up to 4 voices), GATE and TIE per track, the SCALE page live
    (root, scale, follow, and the chord type a new step gets), the LIVE LEAD over playback, REC with real-time erase, the PLAY-held panic, the one-core cap of 7.
-6. **Arpeggiator:** on the selected melodic track and the live keys.
-7. **Tape:** what is left of the master tape stage: dropouts as a possible fifth control, "powder" compression, grain.
-   Small; it may be folded into milestone 8.
-8. **Effects:** drum crunch, chorus, echo (with reverse), reverb, and the punch-in FX, starting with TAPE STOP.
-9. **Storage and songs:** projects, the song chain, MIDI in and clock (CC7 relative to MASTER), companion backup. Saving to flash can fail on some units (stock V16 reports): check every write, show a clear error, never leave a half-written project.
-10. **Content:** the presets, the 4 kits, a demo project, the manual.
+6. **Patterns keep their sounds:** each pattern stores its tracks' sounds and loads them at the bar line; the demo patterns 2 to 4 ship with
+   the sounds suggested for them; whole-pattern copy. Placed before saving so the project format includes it.
+7. **Arpeggiator:** on the selected melodic track and the live keys.
+8. **Tape:** what is left of the master tape stage: dropouts as a possible fifth control, "powder" compression, grain.
+   Small; it may be folded into milestone 9.
+9. **Effects:** drum crunch, chorus, echo (with reverse), reverb, and the punch-in FX, starting with TAPE STOP.
+10. **Storage and songs:** projects, the song chain, MIDI in and clock (CC7 relative to MASTER), companion backup. Saving to flash can fail on some units (stock V16 reports): check every write, show a clear error, never leave a half-written project.
+11. **Content:** the presets, the 4 kits, a demo project, the manual.
